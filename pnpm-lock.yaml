@@ -549,7 +549,7 @@ packages:
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
 
   '@kevinjohn/adonisjs-account-kit@file:../oss-adonisjs-account-kit/tmp/pack/kevinjohn-adonisjs-account-kit-0.10.0.tgz':
-    resolution: {integrity: sha512-7fvKWvqDTGcaErraZA7W5TisGa9QdzdcdAasAM+YpRNaUu2e0iJjhpLJmgwi0O+d+0h0BWILpLF1pnLtcobKDg==, tarball: file:../oss-adonisjs-account-kit/tmp/pack/kevinjohn-adonisjs-account-kit-0.10.0.tgz}
+    resolution: {integrity: sha512-X0H/vvmPk9pPMUZdiPM9Yc5toaqd2Z2QQkc0yUaXBQBRYljtTJlXF+aCCq5wTv8q7TGnqj+CeeClEkYXhle1wQ==, tarball: file:../oss-adonisjs-account-kit/tmp/pack/kevinjohn-adonisjs-account-kit-0.10.0.tgz}
     version: 0.10.0
     engines: {node: '>=24.0.0'}
     peerDependencies:

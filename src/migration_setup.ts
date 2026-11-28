@@ -108,9 +108,9 @@ function defaultConfigExpression(ts: Compiler, file: TypeScript.SourceFile) {
   if (!declaration?.initializer) return
   const { name, initializer } = declaration
 
-  // A const binding can still expose a mutable config object to other code.
+  // A const binding can still expose a mutable config object to runtime code.
   function hasOtherReference(node: TypeScript.Node): boolean {
-    if (node === name || node === expression) return false
+    if (node === name || node === expression || ts.isTypeQueryNode(node)) return false
     if (ts.isIdentifier(node) && node.text === expression.text) return true
     return ts.forEachChild(node, (child) => hasOtherReference(child) || undefined) ?? false
   }

@@ -157,6 +157,7 @@ const dbConfig = defineConfig({ connection: 'company', connections: {
   company: { client: 'better-sqlite3', connection: { filename: ':memory:' }, useNullAsDefault: true,
     migrations: { paths: ['db/company'] } }
 } })
+export type DatabaseConfig = typeof dbConfig
 export default dbConfig`
       )
       await writeFile(
