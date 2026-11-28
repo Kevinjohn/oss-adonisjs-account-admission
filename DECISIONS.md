@@ -1,0 +1,5 @@
+# Decisions
+
+## Departures
+
+None yet.
