@@ -94,6 +94,7 @@ function defaultConfigExpression(ts: Compiler, file: TypeScript.SourceFile) {
   if (exports.length !== 1 || exports[0].isExportEquals) return
   const { expression } = exports[0]
   if (!ts.isIdentifier(expression)) return expression
+  const binding = expression.text
 
   const declaration = file.statements
     .filter(ts.isVariableStatement)
@@ -104,14 +105,14 @@ function defaultConfigExpression(ts: Compiler, file: TypeScript.SourceFile) {
         !statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)
     )
     .flatMap((statement) => [...statement.declarationList.declarations])
-    .find((item) => ts.isIdentifier(item.name) && item.name.text === expression.text)
+    .find((item) => ts.isIdentifier(item.name) && item.name.text === binding)
   if (!declaration?.initializer) return
   const { name, initializer } = declaration
 
   // A const binding can still expose a mutable config object to runtime code.
   function hasOtherReference(node: TypeScript.Node): boolean {
     if (node === name || node === expression || ts.isTypeQueryNode(node)) return false
-    if (ts.isIdentifier(node) && node.text === expression.text) return true
+    if (ts.isIdentifier(node) && node.text === binding) return true
     return ts.forEachChild(node, (child) => hasOtherReference(child) || undefined) ?? false
   }
 
