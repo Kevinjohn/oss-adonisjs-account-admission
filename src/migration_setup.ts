@@ -39,7 +39,13 @@ async function statIfPresent(path: string) {
 async function safePath(root: string, name: string, isDirectory: boolean) {
   const path = resolve(root, name)
   const within = relative(root, path)
-  if (!within || isAbsolute(name) || within === '..' || within.startsWith(`..${sep}`))
+  if (
+    !within ||
+    isAbsolute(name) ||
+    isAbsolute(within) ||
+    within === '..' ||
+    within.startsWith(`..${sep}`)
+  )
     throw new InvalidArgumentsException(`Path escapes the application: ${name}`)
   const segments = within.split(sep)
   let current = root
@@ -62,7 +68,7 @@ async function readAppFile(root: string, name: string): Promise<string | undefin
 
 async function environmentConnection(root: string, env: NodeJS.ProcessEnv) {
   if (Object.hasOwn(env, 'DB_CONNECTION')) return env.DB_CONNECTION
-  const base = env.ENV_PATH || '.'
+  const base = resolve(root, env.ENV_PATH || '.')
   const mode = env.NODE_ENV
   const filenames = [
     ...(mode ? [`.env.${mode}.local`] : []),
@@ -71,7 +77,7 @@ async function environmentConnection(root: string, env: NodeJS.ProcessEnv) {
     '.env',
   ]
   for (const filename of filenames) {
-    const file = await readAppFile(root, join(base, filename))
+    const file = await readAppFile(root, relative(root, join(base, filename)))
     if (!file) continue
     const value = parseEnv(file).DB_CONNECTION
     if (value === undefined) continue
@@ -82,6 +88,35 @@ async function environmentConnection(root: string, env: NodeJS.ProcessEnv) {
 }
 
 type Compiler = typeof TypeScript
+
+function defaultConfigExpression(ts: Compiler, file: TypeScript.SourceFile) {
+  const exports = file.statements.filter(ts.isExportAssignment)
+  if (exports.length !== 1 || exports[0].isExportEquals) return
+  const { expression } = exports[0]
+  if (!ts.isIdentifier(expression)) return expression
+
+  const declaration = file.statements
+    .filter(ts.isVariableStatement)
+    .filter(
+      (statement) =>
+        statement.pos < exports[0].pos &&
+        statement.declarationList.flags & ts.NodeFlags.Const &&
+        !statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)
+    )
+    .flatMap((statement) => [...statement.declarationList.declarations])
+    .find((item) => ts.isIdentifier(item.name) && item.name.text === expression.text)
+  if (!declaration?.initializer) return
+  const { name, initializer } = declaration
+
+  // A const binding can still expose a mutable config object to other code.
+  function hasOtherReference(node: TypeScript.Node): boolean {
+    if (node === name || node === expression) return false
+    if (ts.isIdentifier(node) && node.text === expression.text) return true
+    return ts.forEachChild(node, (child) => hasOtherReference(child) || undefined) ?? false
+  }
+
+  if (!hasOtherReference(file)) return initializer
+}
 
 function literalProperties(ts: Compiler, node: TypeScript.Node | undefined) {
   if (!node || !ts.isObjectLiteralExpression(node)) return
@@ -120,7 +155,7 @@ async function configuredPaths(
       ? lucid.elements.find((item) => (item.propertyName ?? item.name).text === 'defineConfig')
           ?.name.text
       : undefined
-  const call = file.statements.find(ts.isExportAssignment)?.expression
+  const call = defaultConfigExpression(ts, file)
   if (
     !define ||
     !call ||

@@ -152,11 +152,12 @@ export default defineConfig({
       await writeFile(
         configPath,
         `import { defineConfig } from '@adonisjs/lucid'
-export default defineConfig({ connection: 'company', connections: {
+const dbConfig = defineConfig({ connection: 'company', connections: {
   other: { client: 'better-sqlite3', connection: { filename: ':memory:' } },
   company: { client: 'better-sqlite3', connection: { filename: ':memory:' }, useNullAsDefault: true,
     migrations: { paths: ['db/company'] } }
-} })`
+} })
+export default dbConfig`
       )
       await writeFile(
         join(directory, users),
@@ -211,6 +212,32 @@ export default class extends BaseSchema {
       } finally {
         await app.terminate()
       }
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  }).timeout(commandTimeout)
+
+  test('uses the selected connection from an absolute environment directory in the application', async ({
+    assert,
+  }) => {
+    const { root, run } = await fixture()
+    const deployment = join(root, 'deployment')
+    try {
+      await mkdir(deployment)
+      await writeFile(join(deployment, '.env.production'), 'DB_CONNECTION=sqlite\n')
+      await writeFile(
+        join(root, 'config/database.ts'),
+        `import { defineConfig } from '@adonisjs/lucid'
+import env from '#start/env'
+export default defineConfig({ connection: env.get('DB_CONNECTION'), connections: {
+  sqlite: { client: 'better-sqlite3', migrations: { paths: ['database/custom'] } },
+} })`
+      )
+
+      await run('--env=NODE_ENV=production', `--env=ENV_PATH=${deployment}`)
+
+      assert.lengthOf(await readdir(join(root, 'database/custom')), 1)
+      assert.lengthOf(await readdir(join(root, 'database/migrations')), 0)
     } finally {
       await rm(root, { recursive: true, force: true })
     }
@@ -350,6 +377,27 @@ export default class extends BaseSchema {
       message: /Path escapes the application/,
     },
     {
+      name: 'a named default config referenced outside its declaration and default export',
+      database: `import { defineConfig } from '@adonisjs/lucid'
+const dbConfig = defineConfig({ connection: 'sqlite', connections: {
+  sqlite: { client: 'better-sqlite3', migrations: { paths: ['database/custom'] } },
+} })
+export const settings = dbConfig
+export default dbConfig`,
+      message: /Pass --migration-directory/,
+    },
+    {
+      name: 'an absolute environment directory outside the application',
+      envDirectory: () => tmpdir(),
+      message: /Path escapes the application/,
+    },
+    {
+      name: 'an absolute environment directory reached through a symlink',
+      envDirectory: (root: string) => join(root, 'deployment'),
+      symlinkEnvironment: true,
+      message: /Expected a regular directory/,
+    },
+    {
       name: 'an adonisrc export without defineConfig',
       rc: 'export default { providers: [], commands: [] }\n',
       message: /object literal to defineConfig/,
@@ -378,6 +426,19 @@ export default class extends BaseSchema {
       const logError = console.error
       try {
         if ('rc' in input) await writeFile(rcPath, input.rc)
+        if ('database' in input) await writeFile(join(root, 'config/database.ts'), input.database)
+        if ('envDirectory' in input) {
+          await writeFile(
+            join(root, 'config/database.ts'),
+            `import { defineConfig } from '@adonisjs/lucid'
+import env from '#start/env'
+export default defineConfig({ connection: env.get('DB_CONNECTION'), connections: {
+  sqlite: { client: 'better-sqlite3' },
+} })`
+          )
+          if ('symlinkEnvironment' in input)
+            await symlink(tmpdir(), input.envDirectory(root), 'dir')
+        }
         if ('migrations' in input)
           for (const file of input.migrations) await writeFile(join(migrationPath, file), '')
         const originalRc = await readFile(rcPath, 'utf8')
@@ -385,7 +446,10 @@ export default class extends BaseSchema {
         const diagnostics: string[] = []
         console.error = (...parts: unknown[]) => diagnostics.push(parts.join(' '))
 
-        await run(...('args' in input ? input.args : []))
+        const args: string[] = 'args' in input ? [...input.args] : []
+        if ('envDirectory' in input)
+          args.push('--env=NODE_ENV=production', `--env=ENV_PATH=${input.envDirectory(root)}`)
+        await run(...args)
 
         assert.equal(process.exitCode, 1)
         assert.match(diagnostics.join('\n'), input.message)

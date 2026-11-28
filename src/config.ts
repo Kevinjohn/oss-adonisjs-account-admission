@@ -18,6 +18,7 @@ export async function resolveAdmissionConfig(
   app: ApplicationService
 ): Promise<ResolvedAdmissionConfig> {
   if (!isObject(config)) fail('config must be an object')
+  if ('domain' in config) fail('rename the legacy "domain" configuration key to "domains"')
   const { domains, invitation, approval, onEvent, guard } = config
   if (domains === undefined && invitation === undefined && approval === undefined)
     fail('config needs at least one of domains, invitation or approval')

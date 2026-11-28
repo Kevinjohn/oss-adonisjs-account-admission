@@ -1,6 +1,10 @@
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
-import { readIsoTimestamp, sqlTimestamp } from '@kevinjohn/adonisjs-account-kit/transaction'
+import {
+  readIsoTimestamp,
+  sqlTimestamp,
+  TransactionManager,
+} from '@kevinjohn/adonisjs-account-kit/transaction'
 import type { Trx, UserId } from '@kevinjohn/adonisjs-account-kit/types'
 import { DateTime } from 'luxon'
 import { evaluateAdmission, requireApproval } from './domain.ts'
@@ -109,47 +113,46 @@ export async function paginateAdmissions(
     throw new InvalidArgumentsException('Invalid admission status')
   const position = input.cursor === undefined ? null : decodeKeysetCursor(input.cursor)
   const { users } = deps.kit
-  const actor = await users.findById(input.actorId)
-  if (!actor) throw new InvalidArgumentsException('Unknown actor')
-  // Like a decision, listing needs an admitted actor: a revoked approver loses read access too.
-  if (
-    !evaluateAdmission(deps.config, actor, await readAdmissionRow(deps.db.connection(), actor.id))
-      .admitted
-  )
-    throw new E_ADMISSION_FORBIDDEN()
-  if ((await authorize.list(actor, {})) !== true) throw new E_ADMISSION_FORBIDDEN()
+  return new TransactionManager(deps.db).run(async (trx) => {
+    await users.lock(trx, input.actorId)
+    const actor = await users.findById(input.actorId, trx)
+    if (!actor) throw new InvalidArgumentsException('Unknown actor')
+    const actorRow = await readAdmissionRow(trx, actor.id)
+    if (!evaluateAdmission(deps.config, actor, actorRow).admitted) throw new E_ADMISSION_FORBIDDEN()
+    if ((await authorize.list(actor, { trx })) !== true) throw new E_ADMISSION_FORBIDDEN()
 
-  const query = deps.db
-    .from(admissionTable)
-    .whereNotNull('user_id')
-    .orderBy('created_at', 'asc')
-    .orderBy('id', 'asc')
-    .limit(limit + 1)
-  if (input.status === 'pending') query.whereNotNull('requested_at').whereNull('approval_status')
-  else if (input.status) query.where('approval_status', input.status)
-  if (position) {
-    // The cursor carries ISO 8601 UTC; compare in the form this engine stores.
-    const createdAt = sqlTimestamp(deps.db, DateTime.fromISO(position.createdAt, { zone: 'utc' }))
-    query.where((builder) =>
-      builder
-        .where('created_at', '>', createdAt)
-        .orWhere((nested) => nested.where('created_at', createdAt).where('id', '>', position.id))
-    )
-  }
-  const rows = (await query) as AdmissionRow[]
-  const page = rows.slice(0, limit)
-  const items: AdmissionRecord[] = []
-  for (const row of page) {
-    const user = await users.findById(row.user_id)
-    // The account can be deleted between the two reads; it no longer has a record.
-    if (user) items.push(toAdmissionRecord(row, user.email))
-  }
-  const last = rows.length > limit ? page.at(-1)! : null
-  return {
-    items,
-    // The driver may return a Date or an SQL string; the cursor always carries ISO 8601 UTC.
-    nextCursor: last ? encodeKeysetCursor(readIsoTimestamp(last.created_at), last.id) : null,
-  }
+    const query = trx
+      .from(admissionTable)
+      .whereNotNull('user_id')
+      .orderBy('created_at', 'asc')
+      .orderBy('id', 'asc')
+      .limit(limit + 1)
+    if (input.status === 'pending') query.whereNotNull('requested_at').whereNull('approval_status')
+    else if (input.status) query.where('approval_status', input.status)
+    if (position) {
+      // The cursor carries ISO 8601 UTC; compare in the form this engine stores.
+      const createdAt = sqlTimestamp(trx, DateTime.fromISO(position.createdAt, { zone: 'utc' }))
+      query.where((builder) =>
+        builder
+          .where('created_at', '>', createdAt)
+          .orWhere((nested) => nested.where('created_at', createdAt).where('id', '>', position.id))
+      )
+    }
+    const rows = (await query) as AdmissionRow[]
+    const page = rows.slice(0, limit)
+    const items: AdmissionRecord[] = []
+    for (const row of page) {
+      const user = await users.findById(row.user_id, trx)
+      // The account can be deleted between the two reads; it no longer has a record.
+      if (user) items.push(toAdmissionRecord(row, user.email))
+    }
+    const last = rows.length > limit ? page.at(-1)! : null
+    return {
+      items,
+      // The driver may return a Date or an SQL string; the cursor always carries ISO 8601 UTC.
+      nextCursor: last ? encodeKeysetCursor(readIsoTimestamp(last.created_at), last.id) : null,
+    }
+  })
 }
 
 const MAX_KEYSET_CURSOR_LENGTH = 512

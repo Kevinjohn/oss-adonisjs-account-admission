@@ -18,6 +18,18 @@ test.group('admission config', () => {
       await assert.rejects(() => resolve(config), InvalidArgumentsException)
   })
 
+  test('rejects the legacy domain key even alongside valid requirements', async ({ assert }) => {
+    const domain = { allowed: ['example.com'] }
+    const approval = { required: true, authorize: allowDecisions }
+    for (const config of [
+      { domain },
+      { domain, invitation },
+      { domain, approval },
+      { domain, domains: domain },
+    ])
+      await assert.rejects(() => resolve(config), /rename the legacy "domain".*"domains"/)
+  })
+
   test('resolves each requirement independently and defaults to exact domain matches', async ({
     assert,
   }) => {

@@ -35,14 +35,28 @@ export default defineConfig({
 })
 ```
 
-For invitation evidence, set `invitation: { required: true }` and wrap Account Kit's
-`onInvitationAccepted` with `withInvitationEvidence`. Set `onAccountDeletingTransaction` to
-`withAdmissionCleanup` to remove the account's admission state. Both wrappers accept an optional
-application callback and run it in the same transaction.
+Set `invitation: { required: true }` in `config/admission.ts` to require invitation evidence.
+Register the hooks in `config/account_kit.ts` to record the evidence and remove admission state
+when an account is deleted.
+
+```ts
+import { defineConfig } from '@kevinjohn/adonisjs-account-kit'
+import { withAdmissionCleanup, withInvitationEvidence } from '@kevinjohn/adonisjs-account-admission'
+
+export default defineConfig({
+  // Your existing Account Kit settings.
+  onInvitationAccepted: withInvitationEvidence(),
+  onAccountDeletingTransaction: withAdmissionCleanup(),
+})
+```
+
+Both factories accept an optional application callback and run it in the same transaction.
 
 For approval, set `approval: { required: true, authorize: { decide, list } }`. The callbacks
 must return `true` to allow an action. The deciding actor must be admitted and cannot decide on
 their own account. Operator commands run from the trusted shell without these application callbacks.
+The list callback runs with the actor locked and receives the current transaction as
+`context.trx`. Use it for database reads and avoid opening nested Account Kit operations.
 
 ## Gate application routes
 

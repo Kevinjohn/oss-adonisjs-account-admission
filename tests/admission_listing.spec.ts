@@ -1,10 +1,13 @@
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { test } from '@japa/runner'
+import type { Trx } from '@kevinjohn/adonisjs-account-kit/types'
 import { E_ADMISSION_FORBIDDEN } from '../src/errors.ts'
 import { useAdmissionApp } from './helpers/admission_schema.ts'
 import { allowDecisions, makeAdmission, writeAdmissionRow } from './helpers/admission.ts'
 import { insertUser, makeUsersAdapter } from './helpers/fakes.ts'
 import { dbTime } from './helpers/db_time.ts'
+import { locksRows } from './helpers/dialect.ts'
+import { startWithBackendId, waitForDatabaseLockWait } from './helpers/lock_coordination.ts'
 
 const approvalOnly = { approval: { required: true as const, authorize: allowDecisions } }
 
@@ -121,6 +124,99 @@ test.group('admission listing', (group) => {
     await kit.db.from('account_admissions').where('user_id', actor.id).delete()
     await assert.rejects(() => admission.list({ actorId: actor.id }), E_ADMISSION_FORBIDDEN)
   })
+
+  test('uses the same writer transaction for authorization and all page reads', async ({
+    assert,
+  }) => {
+    const { actor, people } = await seed()
+    const users = makeUsersAdapter(kit.db, kit.hash)
+    let listingTransaction: Trx | undefined
+    let admissionReads = 0
+    const { admission } = await makeAdmission(
+      kit,
+      {
+        approval: {
+          required: true,
+          authorize: {
+            ...allowDecisions,
+            list: async (_actor, context) => {
+              assert.strictEqual(context?.trx, listingTransaction)
+              assert.equal(admissionReads, 1)
+              return true
+            },
+          },
+        },
+      },
+      {
+        users: {
+          ...users,
+          findById: async (id, trx) => {
+            assert.isTrue(trx?.isTransaction)
+            if (!listingTransaction) {
+              listingTransaction = trx!
+              const from = trx!.from.bind(trx)
+              trx!.from = (table) => {
+                if (table === 'account_admissions') admissionReads++
+                return from(table)
+              }
+            }
+            assert.strictEqual(trx, listingTransaction)
+            return users.findById(id, trx)
+          },
+        },
+      }
+    )
+    const page = await admission.list({ actorId: actor.id, status: 'pending' })
+    assert.deepEqual(
+      page.items.map((item) => item.userId),
+      [people.pending.id]
+    )
+    assert.equal(admissionReads, 2)
+  })
+
+  if (locksRows) {
+    test('waits for the actor lock and denies listing after a concurrent revocation', async ({
+      assert,
+    }) => {
+      const { actor } = await seed()
+      let authorizations = 0
+      const { account, admission } = await makeAdmission(kit, {
+        approval: {
+          required: true,
+          authorize: {
+            ...allowDecisions,
+            list: async () => {
+              authorizations++
+              return true
+            },
+          },
+        },
+      })
+      const revocation = await kit.db.transaction()
+      let listing: Promise<unknown> | undefined
+      try {
+        await account.users.lock(revocation, actor.id)
+        await revocation.from('account_admissions').where('user_id', actor.id).update({
+          approval_status: 'revoked',
+        })
+        const result = await revocation.rawQuery('select pg_backend_pid() as id').exec()
+        const tracked = startWithBackendId(kit, () => admission.list({ actorId: actor.id }))
+        listing = tracked.operation.catch((error: unknown) => error)
+        await waitForDatabaseLockWait(
+          kit,
+          assert,
+          await tracked.backendId,
+          String(result.rows[0].id)
+        )
+        await revocation.commit()
+        assert.instanceOf(await listing, E_ADMISSION_FORBIDDEN)
+        assert.equal(authorizations, 0)
+      } finally {
+        if (!revocation.isCompleted) await revocation.rollback()
+        await listing
+      }
+    }).timeout(10_000)
+  }
 
   test('pages rows that share a created_at by id', async ({ assert }) => {
     const { actor } = await seed()

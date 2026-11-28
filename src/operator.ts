@@ -8,7 +8,7 @@ import {
   approvalStatusByTransition,
   type AdmissionTransition,
 } from './decisions.ts'
-import { requireApproval, requireEmail } from './domain.ts'
+import { normalizeEmail, requireApproval, requireEmail } from './domain.ts'
 import { E_ADMISSION_CONFLICT } from './errors.ts'
 import { withAdmissionEvent } from './events.ts'
 import { admissionTable, readAdmissionRow, toAdmissionRecord, upsertAdmissionRow } from './store.ts'
@@ -25,11 +25,13 @@ async function lockSubject(
   trx: Trx,
   email: unknown
 ): Promise<AccountUser> {
-  const found = await deps.kit.users.findByEmail(requireEmail(email), trx)
+  const address = requireEmail(email)
+  const found = await deps.kit.users.findByEmail(address, trx)
   if (!found) throw new InvalidArgumentsException('User not found')
   await deps.kit.users.lock(trx, found.id)
   const subject = await deps.kit.users.findById(found.id, trx)
-  if (!subject) throw new InvalidArgumentsException('User not found')
+  if (!subject || normalizeEmail(subject.email) !== address)
+    throw new InvalidArgumentsException('User not found')
   return subject
 }
 
@@ -144,6 +146,7 @@ export async function bootstrapOperatorInvitation(
     },
   })
   const pending = await deps.db
+    .connection(undefined, { mode: 'write' })
     .from(admissionTable)
     .where('bootstrap_email', email)
     .whereNull('user_id')

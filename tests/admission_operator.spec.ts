@@ -52,6 +52,24 @@ test.group('admission operator', (group) => {
     ])
   })
 
+  test('refuses a stale email lookup after locking the account', async ({ assert }) => {
+    const person = await insertUser(kit)
+    const { account, admission } = await makeAdmission(kit)
+    const lock = account.users.lock
+    account.users.lock = async (trx, id) => {
+      assert.equal(id, person.id)
+      await lock(trx, id)
+      // Model an email change between the lookup and the lock inside this fixture transaction.
+      await trx.from('users').where('id', id).update({ email: 'changed@example.test' })
+    }
+    const error = await admission.operator
+      .approve({ email: person.email })
+      .catch((caught: unknown) => caught)
+    assert.instanceOf(error, InvalidArgumentsException)
+    assert.propertyVal(error, 'message', 'User not found')
+    assert.isNull(await admission.record(person.id))
+  })
+
   test('grants invitation evidence once, storing a role that grants nothing', async ({
     assert,
   }) => {

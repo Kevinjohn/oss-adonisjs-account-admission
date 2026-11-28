@@ -265,12 +265,14 @@ export class AccountAdmission {
   }
 
   /**
-   * Admission records a page at a time, after `authorize.list` allows the actor.
+   * Admission records a page at a time, after `authorize.list` allows the locked actor.
    *
    * @example
    * ```ts
    * const page = await admission.list({ actorId, status: 'pending', limit: 20 })
    * ```
+   *
+   * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
    */
   list(input: {
     actorId: UserId

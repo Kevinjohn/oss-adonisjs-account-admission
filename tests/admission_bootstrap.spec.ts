@@ -94,15 +94,50 @@ test.group('admission bootstrap', (group) => {
     assert.lengthOf(await waiting(), 0)
   })
 
-  test('a second bootstrap replaces the approval; cancel deletes it', async ({ assert }) => {
-    const { admission } = await setup()
+  test('cancels only the waiting approval, leaving the replacement link usable', async ({
+    assert,
+  }) => {
+    const { account, admission } = await setup()
     await admission.operator.bootstrap({ email: 'boss@example.test', role: 'owner' })
-    await admission.operator.bootstrap({ email: 'boss@example.test', role: 'admin' })
-    assert.lengthOf(await waiting(), 1)
-    assert.lengthOf(await kit.db.from('account_invitations'), 1)
+    const issued = await admission.operator.bootstrap({ email: 'boss@example.test', role: 'admin' })
+    const [pending] = await waiting()
+    assert.equal(pending.invitation_id, issued.invitation.id)
     assert.isTrue(await admission.operator.cancelBootstrap({ email: 'BOSS@example.test' }))
     assert.lengthOf(await waiting(), 0)
     assert.isFalse(await admission.operator.cancelBootstrap({ email: 'boss@example.test' }))
+    const invitations = await kit.db.from('account_invitations').select('id')
+    assert.deepEqual(invitations, [{ id: issued.invitation.id }])
+
+    const user = await account.invitations.accept({
+      token: tokenFrom(issued.url),
+      password: 'ownerPassword1',
+    })
+    assert.equal(user.email, 'boss@example.test')
+    const record = await admission.record(user.id)
+    assert.equal(record?.invitation?.invitationId, issued.invitation.id)
+    assert.isNull(record?.approval)
+    assert.isFalse(await admission.isAdmitted(user.id))
+  })
+
+  test('verifies the committed approval through the writer', async ({ assert }) => {
+    let sent = false
+    const { admission } = await makeAdmission(kit, allRequirements, {
+      onLifecycleNotification: async (event) => {
+        if (event.type === 'invitation.sent') sent = true
+      },
+    })
+    const connection = kit.db.connection.bind(kit.db)
+    const modes: (string | undefined)[] = []
+    kit.db.connection = (...args) => {
+      if (sent) modes.push(args[1]?.mode)
+      return connection(...args)
+    }
+    try {
+      await admission.operator.bootstrap({ email: 'boss@example.test', role: 'owner' })
+      assert.deepEqual(modes, ['write'])
+    } finally {
+      kit.db.connection = connection
+    }
   })
 
   test('a bootstrap whose approval vanished while inviting prints no link', async ({ assert }) => {
@@ -207,7 +242,7 @@ test.group('admission bootstrap', (group) => {
           .from('account_invitations')
           .where('id', event.invitationId)
           .first()
-        paired = pending?.invitation_id === invitation?.id
+        paired = Boolean(pending && invitation && pending.invitation_id === invitation.id)
       },
     })
     await admission.operator.bootstrap({ email: 'boss@example.test', role: 'owner' })
@@ -235,7 +270,9 @@ test.group('admission bootstrap', (group) => {
           .from('account_invitations')
           .where('id', event.invitationId)
           .first()
-        committedPairVisible = pending?.invitation_id === invitation.id
+        committedPairVisible = Boolean(
+          pending && invitation && pending.invitation_id === invitation.id
+        )
         enter()
         await held
       },

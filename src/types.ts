@@ -32,7 +32,7 @@ export interface AdmissionDecision {
 export interface AdmissionAuthorizeCallbacks {
   /** Whether `actor` may approve, reject or revoke `subject`. */
   decide(actor: AccountUser, subject: AccountUser, context?: AuthorizationContext): Promise<boolean>
-  /** Whether `actor` may list admission records. */
+  /** Whether `actor` may list records. Use `context.trx` for reads while the actor is locked. */
   list(actor: AccountUser, context?: AuthorizationContext): Promise<boolean>
 }
 
