@@ -43,7 +43,15 @@ test.group('admission configure', () => {
       })
       .create(pathToFileURL(`${root}/`), { importer })
     const run = async (...args: string[]) => {
-      await ignitor.ace().handle(['configure', packageName, ...args])
+      const { DB_CONNECTION, ENV_PATH } = process.env
+      delete process.env.DB_CONNECTION
+      delete process.env.ENV_PATH
+      try {
+        await ignitor.ace().handle(['configure', packageName, ...args])
+      } finally {
+        if (DB_CONNECTION !== undefined) process.env.DB_CONNECTION = DB_CONNECTION
+        if (ENV_PATH !== undefined) process.env.ENV_PATH = ENV_PATH
+      }
     }
     return { root, run }
   }
