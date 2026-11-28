@@ -1,0 +1,395 @@
+import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
+import { test } from '@japa/runner'
+import {
+  E_ADMISSION_CONFLICT,
+  E_ADMISSION_FORBIDDEN,
+  E_ADMISSION_POST_COMMIT,
+} from '../src/errors.ts'
+import type { AdmissionEvent } from '../src/types.ts'
+import { createHash } from 'node:crypto'
+import type { AccountUser } from '@kevinjohn/adonisjs-account-kit/types'
+import { useAdmissionApp } from './helpers/admission_schema.ts'
+import { allowDecisions, makeAdmission, writeAdmissionRow } from './helpers/admission.ts'
+import { issueEmailChange } from './helpers/credentials.ts'
+import { locksRows } from './helpers/dialect.ts'
+import { insertUser, makeNotify, tokenFrom } from './helpers/fakes.ts'
+import { startWithBackendId, waitForDatabaseLockWait } from './helpers/lock_coordination.ts'
+import { clientChallenge, provider } from './helpers/social_identity.ts'
+
+const approvalOnly = { approval: { required: true as const, authorize: allowDecisions } }
+
+test.group('admission decisions', (group) => {
+  const kit = useAdmissionApp(group)
+
+  async function owner(email = 'owner@example.test'): Promise<AccountUser> {
+    const user = await insertUser(kit, { email })
+    await writeAdmissionRow(kit, user.id, { approval: 'approved' })
+    return user
+  }
+  const status = async (user: AccountUser) =>
+    // eslint-disable-next-line @unicorn/no-await-expression-member -- Assert the result at the call site.
+    (await kit.db.from('account_admissions').where('user_id', user.id).first())?.approval_status ??
+    null
+
+  test('an admitted approver applies each allowed transition and records who decided', async ({
+    assert,
+  }) => {
+    const events: AdmissionEvent[] = []
+    const { admission } = await makeAdmission(
+      kit,
+      { ...approvalOnly, onEvent: async (event) => void events.push(event) },
+      {}
+    )
+    const actor = await owner()
+    const subject = await insertUser(kit, { email: 'subject@example.test' })
+
+    const approved = await admission.approve({ actorId: actor.id, userId: subject.id })
+    assert.equal(approved.approval?.status, 'approved')
+    assert.equal(approved.approval?.actorId, actor.id)
+    assert.equal(approved.email, 'subject@example.test')
+    await assert.rejects(
+      () => admission.approve({ actorId: actor.id, userId: subject.id }),
+      E_ADMISSION_CONFLICT
+    )
+    await assert.rejects(
+      () => admission.reject({ actorId: actor.id, userId: subject.id }),
+      E_ADMISSION_CONFLICT
+    )
+    assert.equal(
+      // eslint-disable-next-line @unicorn/no-await-expression-member -- Assert the result at the call site.
+      (await admission.revoke({ actorId: actor.id, userId: subject.id })).approval?.status,
+      'revoked'
+    )
+    await assert.rejects(
+      () => admission.revoke({ actorId: actor.id, userId: subject.id }),
+      E_ADMISSION_CONFLICT
+    )
+    assert.equal(
+      // eslint-disable-next-line @unicorn/no-await-expression-member -- Assert the result at the call site.
+      (await admission.approve({ actorId: actor.id, userId: subject.id })).approval?.status,
+      'approved'
+    )
+
+    const fresh = await insertUser(kit, { email: 'fresh@example.test' })
+    await assert.rejects(
+      () => admission.revoke({ actorId: actor.id, userId: fresh.id }),
+      E_ADMISSION_CONFLICT
+    )
+    assert.equal(
+      // eslint-disable-next-line @unicorn/no-await-expression-member -- Assert the result at the call site.
+      (await admission.reject({ actorId: actor.id, userId: fresh.id })).approval?.status,
+      'rejected'
+    )
+    assert.deepEqual(
+      events.map((event) => [event.type, event.userId, 'actorId' in event ? event.actorId : null]),
+      [
+        ['admission.approved', subject.id, actor.id],
+        ['admission.revoked', subject.id, actor.id],
+        ['admission.approved', subject.id, actor.id],
+        ['admission.rejected', fresh.id, actor.id],
+      ]
+    )
+  })
+
+  test('refuses self-decision, a non-admitted actor and a denying authorize', async ({
+    assert,
+  }) => {
+    const actor = await owner()
+    const subject = await insertUser(kit, { email: 'subject@example.test' })
+    const { admission } = await makeAdmission(kit, approvalOnly)
+    await assert.rejects(
+      () => admission.approve({ actorId: actor.id, userId: actor.id }),
+      E_ADMISSION_FORBIDDEN
+    )
+
+    const pending = await insertUser(kit, { email: 'pending@example.test' })
+    await assert.rejects(
+      () => admission.approve({ actorId: pending.id, userId: subject.id }),
+      E_ADMISSION_FORBIDDEN
+    )
+    await writeAdmissionRow(kit, actor.id, { approval: 'revoked' })
+    await assert.rejects(
+      () => admission.approve({ actorId: actor.id, userId: subject.id }),
+      E_ADMISSION_FORBIDDEN
+    )
+    await writeAdmissionRow(kit, actor.id, { approval: 'approved' })
+
+    const seen: unknown[] = []
+    const { admission: denying } = await makeAdmission(kit, {
+      approval: {
+        required: true,
+        authorize: {
+          decide: async (decider, decided, context) => {
+            seen.push([decider.id, decided.id, Boolean(context?.trx)])
+            return 'yes' as never
+          },
+          list: async () => true,
+        },
+      },
+    })
+    await assert.rejects(
+      () => denying.approve({ actorId: actor.id, userId: subject.id }),
+      E_ADMISSION_FORBIDDEN
+    )
+    assert.deepEqual(seen, [[actor.id, subject.id, true]])
+    assert.isNull(await status(subject))
+  })
+
+  test('reports unknown actors and subjects, and a disabled approval requirement', async ({
+    assert,
+  }) => {
+    const actor = await owner()
+    const { admission } = await makeAdmission(kit, approvalOnly)
+    await assert.rejects(
+      () => admission.approve({ actorId: actor.id, userId: 999_999 }),
+      InvalidArgumentsException
+    )
+    const subject = await insertUser(kit, { email: 'subject@example.test' })
+    await assert.rejects(
+      () => admission.approve({ actorId: 999_999, userId: subject.id }),
+      InvalidArgumentsException
+    )
+    const { admission: noApproval } = await makeAdmission(kit, { invitation: { required: true } })
+    for (const run of [
+      () => noApproval.approve({ actorId: actor.id, userId: subject.id }),
+      () => noApproval.reject({ actorId: actor.id, userId: subject.id }),
+      () => noApproval.revoke({ actorId: actor.id, userId: subject.id }),
+      () => noApproval.list({ actorId: actor.id }),
+      () => noApproval.request({ userId: subject.id, revision: null }),
+      () => noApproval.operator.approve({ email: subject.email }),
+      () => noApproval.operator.revoke({ email: subject.email }),
+    ])
+      await assert.rejects(run, InvalidArgumentsException)
+  })
+
+  test('a failing event hook is a E_ADMISSION_POST_COMMIT with the decision committed', async ({
+    assert,
+  }) => {
+    const actor = await owner()
+    const subject = await insertUser(kit, { email: 'subject@example.test' })
+    const { admission } = await makeAdmission(kit, {
+      ...approvalOnly,
+      onEvent: async () => {
+        throw new Error('audit log down')
+      },
+    })
+    const error = await admission
+      .approve({ actorId: actor.id, userId: subject.id })
+      .catch((caught) => caught)
+    assert.instanceOf(error, E_ADMISSION_POST_COMMIT)
+    assert.equal(await status(subject), 'approved')
+  })
+
+  test('concurrent decisions on one subject apply in some serial order', async ({ assert }) => {
+    const first = await owner('first@example.test')
+    const second = await owner('second@example.test')
+    const { admission } = await makeAdmission(kit, approvalOnly)
+    for (const [left, right] of [
+      ['approve', 'approve'],
+      ['reject', 'reject'],
+      ['approve', 'reject'],
+    ] as const) {
+      const subject = await insertUser(kit, { email: `${left}-${right}@example.test` })
+      const results = await Promise.allSettled([
+        admission[left]({ actorId: first.id, userId: subject.id }),
+        admission[right]({ actorId: second.id, userId: subject.id }),
+      ])
+      const won = results.filter((result) => result.status === 'fulfilled')
+      for (const result of results)
+        if (result.status === 'rejected') assert.instanceOf(result.reason, E_ADMISSION_CONFLICT)
+      assert.lengthOf(await kit.db.from('account_admissions').where('user_id', subject.id), 1)
+      const final = await status(subject)
+      if (left === right) {
+        assert.lengthOf(won, 1)
+        assert.equal(final, left === 'approve' ? 'approved' : 'rejected')
+      } else {
+        // Approve then reject refuses the reject; reject then approve applies both.
+        assert.equal(final, 'approved')
+        assert.include([1, 2], won.length)
+      }
+    }
+  })
+
+  if (!locksRows) {
+    test('SQLite global writer serialization allows one reciprocal revocation', async ({
+      assert,
+    }) => {
+      const first = await owner('first@example.test')
+      const second = await owner('second@example.test')
+      const { admission } = await makeAdmission(kit, approvalOnly)
+      const results = await Promise.allSettled([
+        admission.revoke({ actorId: first.id, userId: second.id }),
+        admission.revoke({ actorId: second.id, userId: first.id }),
+      ])
+      assert.lengthOf(
+        results.filter((result) => result.status === 'fulfilled'),
+        1
+      )
+      const refused = results.find((result) => result.status === 'rejected')
+      assert.instanceOf((refused as PromiseRejectedResult).reason, E_ADMISSION_FORBIDDEN)
+      assert.include(['approved', 'revoked'], await status(first))
+      assert.include(['approved', 'revoked'], await status(second))
+      assert.notEqual(await status(first), await status(second))
+    })
+  }
+
+  if (locksRows) {
+    test('reciprocal decisions wait on the shared sorted user locks', async ({ assert }) => {
+      const first = await owner('first@example.test')
+      const second = await owner('second@example.test')
+      let authorizeReady!: () => void
+      let releaseAuthorize!: () => void
+      const ready = new Promise<void>((resolve) => {
+        authorizeReady = resolve
+      })
+      const hold = new Promise<void>((resolve) => {
+        releaseAuthorize = resolve
+      })
+      const { admission } = await makeAdmission(kit, {
+        approval: {
+          required: true,
+          authorize: {
+            decide: async () => {
+              authorizeReady()
+              await hold
+              return true
+            },
+            list: async () => true,
+          },
+        },
+      })
+
+      let firstOperation: Promise<unknown> | undefined
+      let secondOperation: Promise<unknown> | undefined
+      const firstTracked = startWithBackendId(kit, () =>
+        admission.revoke({ actorId: first.id, userId: second.id })
+      )
+      firstOperation = firstTracked.operation
+      try {
+        const firstBackendId = await firstTracked.backendId
+        const firstOutcome = firstTracked.operation.then(
+          () => ({ kind: 'completed' as const }),
+          (error: unknown) => ({ kind: 'failed' as const, error })
+        )
+        const firstStage = await Promise.race([ready.then(() => null), firstOutcome])
+        if (firstStage) {
+          if (firstStage.kind === 'failed') throw firstStage.error
+          throw new Error('First reciprocal decision completed before authorization was held')
+        }
+
+        const secondTracked = startWithBackendId(kit, () =>
+          admission.revoke({ actorId: second.id, userId: first.id })
+        )
+        secondOperation = secondTracked.operation
+        const secondBackendId = await secondTracked.backendId
+        const secondOutcome = secondTracked.operation.then(
+          () => ({ kind: 'completed' as const }),
+          (error: unknown) => ({ kind: 'failed' as const, error })
+        )
+        const lockWait = waitForDatabaseLockWait(kit, assert, secondBackendId, firstBackendId).then(
+          () => ({ kind: 'waiting' as const }),
+          (error: unknown) => ({ kind: 'wait-failed' as const, error })
+        )
+        const secondStage = await Promise.race([lockWait, secondOutcome])
+        if (secondStage.kind === 'failed' || secondStage.kind === 'wait-failed')
+          throw secondStage.error
+        if (secondStage.kind === 'completed')
+          throw new Error('Opposite decision completed before a database lock wait was observed')
+
+        releaseAuthorize()
+        const results = await Promise.allSettled([firstTracked.operation, secondTracked.operation])
+        assert.equal(results[0].status, 'fulfilled')
+        assert.equal(results[1].status, 'rejected')
+        assert.instanceOf((results[1] as PromiseRejectedResult).reason, E_ADMISSION_FORBIDDEN)
+        assert.equal(await status(first), 'approved')
+        assert.equal(await status(second), 'revoked')
+      } finally {
+        releaseAuthorize()
+        await firstOperation?.catch(() => {})
+        await secondOperation?.catch(() => {})
+      }
+    }).timeout(10_000)
+  }
+
+  test('a rejection survives login, verification, magic link, social login and email change', async ({
+    assert,
+  }) => {
+    const recorder = makeNotify()
+    const adapters = { google: provider('subject-9', 'social@example.test', true) }
+    const { admission, account } = await makeAdmission(kit, approvalOnly, {
+      enabled: [
+        'passwordReset',
+        'emailVerification',
+        'emailPasswordManagement',
+        'magicLinkLogin',
+        'socialAuthentication',
+      ],
+      authentication: { strategy: 'session', guard: 'web' },
+      socialAuthentication: { providers: adapters },
+      notify: recorder.notify,
+      minRequestMs: 0,
+    })
+    const guard = {
+      strategy: 'session' as const,
+      name: 'web',
+      establish: async (_id: unknown, revision: string | null) => revision,
+      terminate: async () => {},
+    }
+    const lastToken = () =>
+      tokenFrom(
+        recorder.calls
+          .at(-1)!
+          .args.find((arg) => typeof arg === 'string' && arg.startsWith('https://'))
+      )
+    const actor = await owner()
+    const person = await insertUser(kit, {
+      email: 'person@example.test',
+      password: 'oldPassword123',
+      verified: false,
+    })
+    await admission.reject({ actorId: actor.id, userId: person.id })
+
+    await account.emailVerification.send({ userId: person.id })
+    await account.emailVerification.complete({ token: lastToken(), password: 'oldPassword123' })
+    await account.authentication.login(
+      { email: person.email, password: 'oldPassword123', clientKey: 'client' },
+      guard
+    )
+    const verifier = 'v'.repeat(43)
+    await account.magicLink.request({
+      email: person.email,
+      clientKey: 'client',
+      clientChallenge: createHash('sha256').update(verifier).digest('base64url'),
+    })
+    await account.magicLink.complete({ token: lastToken(), verifier }, guard)
+    const changed = await issueEmailChange(account, person, recorder, 'person2@example.test')
+    await account.emailPasswordManagement.completeEmailChange({ token: changed })
+    assert.equal(await status(person), 'rejected')
+
+    const start = await account.socialAuthentication.begin({
+      provider: 'google',
+      intent: 'login',
+      clientChallenge,
+    })
+    const created = await account.socialAuthentication.callback({
+      state: start.state,
+      callback: {},
+    })
+    if (created.status !== 'new' || !('userId' in created)) throw new Error('Expected new account')
+    const social = created.userId
+    await admission.reject({ actorId: actor.id, userId: social })
+    const again = await account.socialAuthentication.begin({
+      provider: 'google',
+      intent: 'login',
+      clientChallenge,
+    })
+    const linked = await account.socialAuthentication.callback({ state: again.state, callback: {} })
+    assert.equal(linked.status, 'linked')
+    assert.equal(
+      // eslint-disable-next-line @unicorn/no-await-expression-member -- Assert the result at the call site.
+      (await kit.db.from('account_admissions').where('user_id', social).first()).approval_status,
+      'rejected'
+    )
+    assert.isFalse(await admission.isAdmitted(person.id))
+  })
+})

@@ -1,8 +1,96 @@
 # Account Admission for AdonisJS
 
-> Pre-release scaffold. Not yet published.
+Account Admission evaluates domain rules, invitation evidence and approval for AdonisJS 7 apps
+that use Account Kit. The application owns its routes, approval policy and notifications.
 
-Account admission gating, approval queues, domain allowlists and invitation evidence for AdonisJS 7 apps built on `@kevinjohn/adonisjs-account-kit`.
+## Install and configure
+
+Install Account Admission alongside a compatible Account Kit build, then run:
+
+```sh
+node ace configure @kevinjohn/adonisjs-account-admission
+node ace migration:run
+```
+
+Configure adds `config/admission.ts`, an `account_admissions` migration, and registers the provider
+and command loader. Review the generated rules before using the gate. The scaffold denies
+application-side approvals until you supply authorisation callbacks.
+
+The configuration may be an object or an async factory receiving the booted application. Omit a
+requirement to disable it. Admission requires every enabled requirement to pass. The `guard`
+factory should return the same named guard and strategy that Account Kit uses. For example:
+
+```ts
+import { defineConfig } from '@kevinjohn/adonisjs-account-admission'
+import { createManagedGuard } from '@kevinjohn/adonisjs-account-kit/http'
+
+export default defineConfig({
+  domains: { allowed: ['example.com'] },
+  guard: () =>
+    createManagedGuard({
+      name: 'web',
+      strategy: 'session',
+      loadUser: async () => (await import('#models/user')).default,
+    }),
+})
+```
+
+For invitation evidence, set `invitation: { required: true }` and wrap Account Kit's
+`onInvitationAccepted` with `withInvitationEvidence`. Set `onAccountDeletingTransaction` to
+`withAdmissionCleanup` to remove the account's admission state. Both wrappers accept an optional
+application callback and run it in the same transaction.
+
+For approval, set `approval: { required: true, authorize: { decide, list } }`. The callbacks
+must return `true` to allow an action. The deciding actor must be admitted and cannot decide on
+their own account. Operator commands run from the trusted shell without these application callbacks.
+
+## Gate application routes
+
+In `start/kernel.ts`, add the package middleware to the named routes:
+
+```ts
+export const middleware = router.named({
+  admission: () => import('@kevinjohn/adonisjs-account-admission/middleware/admission'),
+})
+```
+
+Use `middleware.admission()` to require a valid credential, a confirmed address and admission.
+`middleware.admission({ active: false })` skips the confirmed-address gate. Each configured
+admission requirement still applies, including confirmation for an allowlisted domain. Use the
+`guard` middleware option or `createAdmissionMiddleware({ guard })` to select an explicit guard.
+
+Import the configured service from `@kevinjohn/adonisjs-account-admission/services/main` or resolve
+`admission` from the container. Use `admission.current(input)` on an application-owned status route
+that can be reached before admission. `admission.request(input)` records an approval request once.
+Reads such as `admission.record(userId, trx)` can use an existing Account Kit transaction.
+
+## Operate the approval queue
+
+- `admission:approve <email>` approves an existing account.
+- `admission:revoke <email>` revokes approval without removing credentials.
+- `admission:grant-invitation <email> [--role <role>]` records evidence. The role is historical data.
+- `admission:bootstrap <email> --role <role>` issues a link and the associated waiting approval in
+  one transaction. Keep the link secret. `admission:bootstrap <email> --cancel` removes just the
+  waiting approval.
+
+The `onEvent` observer runs after commit. Handle `E_ADMISSION_REQUIRED` (403) to explain unmet
+requirements, `E_ADMISSION_FORBIDDEN` (403) for denied decisions or listing,
+`E_ADMISSION_CONFLICT` (409) for invalid transitions or a replaced bootstrap, and
+`E_ADMISSION_POST_COMMIT` (500) when handling a change that already committed. Inspect the saved
+state before retrying a committed action.
+
+## Move from Account Kit's bundled admission
+
+Keep the existing `account_admissions` table and migration. Replace the old provider with
+`@kevinjohn/adonisjs-account-admission/admission_provider`, add the new command loader, and update
+imports to the companion package. Move callback registration into the `defineConfig` factory when
+it needs application services. Rename `domain` to `domains` and `onAdmissionNotification` to
+`onEvent`. Update route registration and error handling to the APIs above.
+
+The development dependency in this branch points to the locally packed extraction build of
+Account Kit. Replace the archive reference and exact peer pin with the published extraction
+release before publishing Account Admission. The Account Kit 0.10.0 rollback release predates the
+extraction seam.
 
 ## License
 

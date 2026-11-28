@@ -1,2 +1,142 @@
-/** Public package types for `@kevinjohn/adonisjs-account-admission`. */
-export type AdmissionPackageVersion = string
+import type { HttpContext } from '@adonisjs/core/http'
+import type { ApplicationService } from '@adonisjs/core/types'
+import type { Database } from '@adonisjs/lucid/database'
+import type { AccountKit } from '@kevinjohn/adonisjs-account-kit'
+import type {
+  AccountUser,
+  AuthorizationContext,
+  CurrentAccountInput,
+  UserId,
+} from '@kevinjohn/adonisjs-account-kit/types'
+
+/** Where a person stands on approval. `pending` means no decision has been recorded yet. */
+export type AdmissionApprovalStatus = 'pending' | 'approved' | 'rejected' | 'revoked'
+
+/** A machine-readable reason an admission change could not be made. */
+export type AdmissionConflictReason =
+  'invalid_transition' | 'invitation_already_recorded' | 'bootstrap_approval_changed'
+
+/** Whether a person is admitted, and the state of each enabled requirement. */
+export interface AdmissionDecision {
+  /** True only when every enabled requirement is met. */
+  admitted: boolean
+  /** Only enabled requirements appear. */
+  requirements: {
+    domain?: { met: boolean; reason?: 'unverified' | 'not_allowed' }
+    invitation?: { met: boolean }
+    approval?: { met: boolean; status: AdmissionApprovalStatus; requested: boolean }
+  }
+}
+
+/** Your rules for admission decisions. Each callback must return exactly `true` to allow. */
+export interface AdmissionAuthorizeCallbacks {
+  /** Whether `actor` may approve, reject or revoke `subject`. */
+  decide(actor: AccountUser, subject: AccountUser, context?: AuthorizationContext): Promise<boolean>
+  /** Whether `actor` may list admission records. */
+  list(actor: AccountUser, context?: AuthorizationContext): Promise<boolean>
+}
+
+/** Restricts admission to confirmed addresses on these domains. */
+export interface AdmissionDomainConfig {
+  /** Lowercase ASCII domains such as `example.com`. */
+  allowed: string[]
+  /** Also admit subdomains of each entry, such as `mail.example.com`. Default false. */
+  includeSubdomains?: boolean
+}
+
+/** An admission event passed to `onEvent` after commit. Carries ids only. */
+export type AdmissionEvent =
+  | { type: 'admission.requested'; userId: UserId; operationId: string }
+  | {
+      type: 'admission.approved' | 'admission.rejected' | 'admission.revoked'
+      userId: UserId
+      /** Null when an operator command decided. */
+      actorId: UserId | null
+      operationId: string
+      source?: 'operator'
+    }
+  | {
+      type: 'admission.invitation_granted'
+      userId: UserId
+      operationId: string
+      source: 'operator'
+    }
+
+/** Authenticates the request and returns the credential input checked by Account Kit. */
+export interface AdmissionGuard {
+  name: string
+  strategy: 'session' | 'access_tokens'
+  current(context: HttpContext): Promise<CurrentAccountInput>
+}
+
+/** Options for a route protected by the admission middleware. */
+export interface AdmissionMiddlewareOptions {
+  /** Require a verified account before admission. Defaults to true. */
+  active?: boolean
+  /** The guard for this route, overriding the one in the application config. */
+  guard?: AdmissionGuard
+}
+
+/** Every configured requirement must be met. Configure at least one. */
+export interface AdmissionConfig {
+  domains?: AdmissionDomainConfig
+  invitation?: { required: true }
+  approval?: { required: true; authorize: AdmissionAuthorizeCallbacks }
+  /** Builds the middleware guard when the configuration resolves. */
+  guard?: (app: ApplicationService) => AdmissionGuard | Promise<AdmissionGuard>
+  /** Receives admission events after commit. */
+  onEvent?: (event: AdmissionEvent) => Promise<void>
+}
+
+/** Configuration validated for use by the admission service. */
+export interface ResolvedAdmissionConfig {
+  domain: { allowed: readonly string[]; includeSubdomains: boolean } | null
+  invitation: boolean
+  approval: { authorize: AdmissionAuthorizeCallbacks } | null
+  guard?: AdmissionGuard
+  onEvent?: (event: AdmissionEvent) => Promise<void>
+}
+
+/** Invitation evidence recorded for an account. */
+export interface AdmissionInvitationEvidence {
+  /** The consumed invitation's id, or null for operator evidence. */
+  invitationId: number | null
+  /** The invited address at the time, kept as history. */
+  email: string
+  role: string | null
+  /** When the evidence was recorded, as an ISO 8601 string. */
+  recordedAt: string
+  source: 'invitation' | 'operator'
+}
+
+/** One account's stored admission state. Timestamps are ISO 8601 strings. */
+export interface AdmissionRecord {
+  userId: UserId
+  /** The account's current email address. */
+  email: string
+  /** When the person asked for approval, or null. */
+  requestedAt: string | null
+  invitation: AdmissionInvitationEvidence | null
+  approval: {
+    status: Exclude<AdmissionApprovalStatus, 'pending'>
+    /** Null when an operator command decided. */
+    actorId: UserId | null
+    decidedAt: string
+  } | null
+  createdAt: string
+  updatedAt: string
+}
+
+/** The dependencies the admission service is built from; the provider supplies them. */
+export interface AdmissionDependencies {
+  kit: AccountKit
+  db: Database
+  /** The resolved `config/admission.ts`. */
+  config: ResolvedAdmissionConfig
+}
+
+/** One page of admission records and the cursor for the next, or null. */
+export interface AdmissionPage {
+  items: AdmissionRecord[]
+  nextCursor: string | null
+}

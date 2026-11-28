@@ -1,0 +1,72 @@
+import { access } from 'node:fs/promises'
+import { join } from 'node:path'
+import { test } from '@japa/runner'
+import { AccountKit, defineConfig as defineKitConfig } from '@kevinjohn/adonisjs-account-kit'
+import type * as Root from '@kevinjohn/adonisjs-account-admission'
+import type * as Types from '@kevinjohn/adonisjs-account-admission/types'
+import { bootTestApp } from './helpers/app.ts'
+import { makeConfig, makeUsersAdapter } from './helpers/fakes.ts'
+
+if (process.env.TEST_BUILT_EXPORTS === '1')
+  test('loads the built ESM entry points and shares the provider service with the container', async ({
+    assert,
+    expectTypeOf,
+  }) => {
+    const root = await import('@kevinjohn/adonisjs-account-admission')
+    const types = await import('@kevinjohn/adonisjs-account-admission/types')
+    const errors = await import('@kevinjohn/adonisjs-account-admission/errors')
+    const provider = await import('@kevinjohn/adonisjs-account-admission/admission_provider')
+    const middleware = await import('@kevinjohn/adonisjs-account-admission/middleware/admission')
+    const commands = await import('@kevinjohn/adonisjs-account-admission/commands')
+    assert.isFunction(root.configure)
+    assert.isFunction(root.defineConfig)
+    assert.isFunction(root.createAdmissionMiddleware)
+    assert.isFunction(root.withInvitationEvidence)
+    assert.isFunction(root.withAdmissionCleanup)
+    assert.deepEqual(Object.keys(types), [])
+    assert.instanceOf(root.createAdmissionMiddleware(), middleware.default)
+    for (const ErrorClass of [
+      errors.E_ADMISSION_REQUIRED,
+      errors.E_ADMISSION_CONFLICT,
+      errors.E_ADMISSION_FORBIDDEN,
+      errors.E_ADMISSION_POST_COMMIT,
+    ]) {
+      assert.instanceOf(ErrorClass.prototype, errors.E_ADMISSION)
+      assert.equal(root.errors[ErrorClass.code as keyof typeof root.errors], ErrorClass)
+    }
+    expectTypeOf<Root.AdmissionConfig>().toEqualTypeOf<Types.AdmissionConfig>()
+    expectTypeOf<Root.AdmissionDecision>().toEqualTypeOf<Types.AdmissionDecision>()
+    expectTypeOf<Root.AccountAdmission['record']>().returns.toEqualTypeOf<
+      Promise<Types.AdmissionRecord | null>
+    >()
+    await access(join(root.stubsRoot, 'config/admission.stub'))
+    await access(join(root.stubsRoot, 'make/migration/create_account_admissions.stub'))
+
+    const metadata = await commands.getMetaData()
+    assert.sameMembers(
+      metadata.map((entry) => entry.commandName),
+      ['admission:approve', 'admission:bootstrap', 'admission:grant-invitation', 'admission:revoke']
+    )
+    for (const entry of metadata) {
+      const command = await commands.getCommand(entry)
+      assert.equal(command?.commandName, entry.commandName)
+    }
+
+    const app = await bootTestApp()
+    try {
+      app.app.config.set(
+        'account_kit',
+        defineKitConfig(makeConfig({ users: makeUsersAdapter(app.db, app.hash) }))
+      )
+      app.app.config.set('admission', root.defineConfig({ invitation: { required: true } }))
+      new provider.default(app.app).register()
+      const service = await app.app.container.make(root.AccountAdmission)
+      const singleton = await import('@kevinjohn/adonisjs-account-admission/services/main')
+      assert.instanceOf(service, root.AccountAdmission)
+      assert.strictEqual(await app.app.container.make('admission'), service)
+      assert.strictEqual(singleton.default, service)
+      assert.strictEqual(service.kit, await app.app.container.make(AccountKit))
+    } finally {
+      await app.close()
+    }
+  })

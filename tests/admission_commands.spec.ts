@@ -1,0 +1,180 @@
+import { test } from '@japa/runner'
+import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
+import * as coreCommands from '../commands/main.ts'
+import ApproveAdmission from '../commands/approve.ts'
+import RevokeAdmission from '../commands/revoke.ts'
+import GrantInvitationEvidence from '../commands/grant_invitation.ts'
+import BootstrapAdmission from '../commands/bootstrap.ts'
+import type { AdmissionConfig } from '../src/types.ts'
+import { E_ADMISSION_CONFLICT, E_ADMISSION_POST_COMMIT } from '../src/errors.ts'
+import { aceKernel } from './helpers/ace_kernel.ts'
+import { useAdmissionApp } from './helpers/admission_schema.ts'
+import { allRequirements, makeAdmission } from './helpers/admission.ts'
+import { insertUser } from './helpers/fakes.ts'
+
+test.group('admission runtime commands', (group) => {
+  const kit = useAdmissionApp(group)
+
+  async function kernelFor(config: AdmissionConfig = allRequirements) {
+    const service = await makeAdmission(kit, config)
+    kit.app.container.bindValue('admission', service.admission)
+    const { kernel, logs } = aceKernel(kit, [
+      ApproveAdmission,
+      RevokeAdmission,
+      GrantInvitationEvidence,
+    ])
+    const stdout = () => logs().filter((entry) => entry.stream === 'stdout')
+    const stderr = () => logs().filter((entry) => entry.stream === 'stderr')
+    return { kernel, stdout, stderr }
+  }
+
+  test('approve, grant-invitation and revoke write one JSON line each', async ({ assert }) => {
+    const person = await insertUser(kit, { email: 'boss@example.test' })
+    const { kernel, stdout, stderr } = await kernelFor()
+    const approve = await kernel.exec('admission:approve', ['boss@example.test'])
+    assert.equal(approve.exitCode ?? 0, 0)
+    const grant = await kernel.exec('admission:grant-invitation', [
+      'boss@example.test',
+      '--role=owner',
+    ])
+    assert.equal(grant.exitCode ?? 0, 0)
+    await kernel.exec('admission:revoke', ['boss@example.test'])
+    assert.deepEqual(
+      stdout().map((entry) => JSON.parse(entry.message)),
+      [
+        { result: 'approved', userId: person.id, email: person.email },
+        { result: 'granted', userId: person.id, email: person.email, role: 'owner' },
+        { result: 'revoked', userId: person.id, email: person.email },
+      ]
+    )
+    assert.lengthOf(stderr(), 0)
+    const row = await kit.db.from('account_admissions').where('user_id', person.id).first()
+    assert.equal(row.approval_status, 'revoked')
+    assert.isNull(row.approval_actor_id)
+  })
+
+  test('failures go to stderr with the code and exit 1', async ({ assert }) => {
+    const { kernel, stdout, stderr } = await kernelFor()
+    const command = await kernel.exec<typeof ApproveAdmission>('admission:approve', [
+      'missing@example.test',
+    ])
+    assert.equal(command.exitCode, 1)
+    assert.equal(command.failure, 'E_INVALID_ARGUMENTS_EXCEPTION')
+    assert.instanceOf(command.error, InvalidArgumentsException)
+    assert.lengthOf(stdout(), 0)
+    assert.lengthOf(stderr(), 1)
+    assert.include(stderr()[0].message, 'E_INVALID_ARGUMENTS_EXCEPTION')
+
+    await insertUser(kit, { email: 'person@example.test' })
+    const revoke = await kernel.exec<typeof RevokeAdmission>('admission:revoke', [
+      'person@example.test',
+    ])
+    assert.equal(revoke.failure, 'E_ADMISSION_CONFLICT')
+    assert.equal(revoke.exitCode, 1)
+    assert.instanceOf(revoke.error, E_ADMISSION_CONFLICT)
+    assert.lengthOf(stderr(), 2)
+    assert.include(stderr()[1].message, 'E_ADMISSION_CONFLICT')
+
+    const grant = await kernel.exec<typeof GrantInvitationEvidence>('admission:grant-invitation', [
+      'missing@example.test',
+    ])
+    assert.equal(grant.failure, 'E_INVALID_ARGUMENTS_EXCEPTION')
+    assert.equal(grant.exitCode, 1)
+    assert.instanceOf(grant.error, InvalidArgumentsException)
+    assert.lengthOf(stdout(), 0)
+    assert.lengthOf(stderr(), 3)
+    assert.include(stderr()[2].message, 'E_INVALID_ARGUMENTS_EXCEPTION')
+  })
+
+  test('approve exposes a committed observer error and reports the saved change', async ({
+    assert,
+  }) => {
+    const person = await insertUser(kit, { email: 'boss@example.test' })
+    const cause = new Error('private observer failure')
+    const { kernel, stdout, stderr } = await kernelFor({
+      ...allRequirements,
+      onEvent: async () => {
+        throw cause
+      },
+    })
+
+    const command = await kernel.exec<typeof ApproveAdmission>('admission:approve', [
+      'boss@example.test',
+    ])
+
+    assert.instanceOf(command.error, E_ADMISSION_POST_COMMIT)
+    assert.equal(command.failure, 'E_ADMISSION_POST_COMMIT')
+    assert.equal(command.exitCode, 1)
+    assert.isNull(command.result)
+    assert.lengthOf(stdout(), 0)
+    assert.lengthOf(stderr(), 1)
+    assert.include(stderr()[0].message, 'committed')
+    assert.notInclude(stderr()[0].message, cause.message)
+    const row = await kit.db.from('account_admissions').where('user_id', person.id).first()
+    assert.equal(row.approval_status, 'approved')
+  })
+
+  test('the package command list exposes the four runtime commands', async ({ assert }) => {
+    const commands = await coreCommands.getMetaData()
+    assert.sameMembers(
+      commands.map((command) => command.commandName),
+      ['admission:approve', 'admission:revoke', 'admission:grant-invitation', 'admission:bootstrap']
+    )
+    for (const metadata of commands) {
+      const command = await coreCommands.getCommand(metadata)
+      assert.equal(command?.commandName, metadata.commandName)
+    }
+  })
+
+  test('a falsy failure logs one safe error and exits 1', async ({ assert }) => {
+    const { admission } = await makeAdmission(kit)
+    Object.defineProperty(admission, 'operator', {
+      value: { approve: async () => Promise.reject(null) },
+    })
+    kit.app.container.bindValue('admission', admission)
+    const { kernel, logs } = aceKernel(kit, [ApproveAdmission])
+    const command = await kernel.exec<typeof ApproveAdmission>('admission:approve', [
+      'person@example.test',
+    ])
+    assert.equal(command.exitCode, 1)
+    assert.isNull(command.error)
+    assert.equal(command.failure, 'E_ADMISSION_OPERATOR')
+    assert.lengthOf(logs(), 1)
+    assert.equal(logs()[0].stream, 'stderr')
+    assert.include(logs()[0].message, 'E_ADMISSION_OPERATOR')
+  })
+})
+
+test.group('admission runtime commands without the admission provider', (group) => {
+  const kit = useAdmissionApp(group)
+
+  test('{name} writes one error line and exits 1')
+    .with([
+      { name: 'admission:approve', argv: ['boss@example.test'] },
+      { name: 'admission:revoke', argv: ['boss@example.test'] },
+      {
+        name: 'admission:grant-invitation',
+        argv: ['boss@example.test', '--role=owner'],
+      },
+      { name: 'admission:bootstrap', argv: ['boss@example.test', '--role=owner'] },
+    ])
+    .run(async ({ assert }, { name, argv }) => {
+      assert.isFalse(kit.app.container.hasBinding('admission'))
+      const { kernel, logs } = aceKernel(kit, [
+        ApproveAdmission,
+        RevokeAdmission,
+        GrantInvitationEvidence,
+        BootstrapAdmission,
+      ])
+      const command = await kernel.exec(name, argv)
+      assert.equal(command.exitCode, 1)
+      assert.deepEqual(
+        logs().map((entry) => entry.stream),
+        ['stderr']
+      )
+      assert.include(
+        logs()[0].message,
+        'Admission is not installed. Run node ace configure @kevinjohn/adonisjs-account-admission'
+      )
+    })
+})

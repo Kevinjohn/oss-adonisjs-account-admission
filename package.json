@@ -22,7 +22,15 @@
   "main": "./build/index.js",
   "exports": {
     ".": "./build/index.js",
-    "./types": "./build/src/types.js"
+    "./types": "./build/src/types.js",
+    "./errors": "./build/src/errors.js",
+    "./admission_provider": "./build/providers/admission_provider.js",
+    "./services/main": "./build/services/main.js",
+    "./middleware/admission": "./build/src/middleware.js",
+    "./commands": {
+      "types": "./build/src/types_commands.d.ts",
+      "default": "./build/commands/main.js"
+    }
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -33,7 +41,7 @@
     "pretest": "pnpm lint",
     "test": "c8 pnpm quick:test",
     "precompile": "pnpm lint",
-    "compile": "tsdown && tsc --emitDeclarationOnly --declaration && copyfiles --up=1 \"stubs/**/*.stub\" build",
+    "compile": "tsdown && tsc --emitDeclarationOnly --declaration && adonis-kit index build/commands && copyfiles --error \"stubs/**/*.stub\" build",
     "build": "pnpm compile",
     "release": "bash bin/release_check.sh"
   },
@@ -92,7 +100,7 @@
     "@japa/expect-type": "^2.0.4",
     "@japa/file-system": "^3.0.0",
     "@japa/runner": "^5.3.0",
-    "@kevinjohn/adonisjs-account-kit": "https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.9.1/kevinjohn-adonisjs-account-kit-0.9.1.tgz",
+    "@kevinjohn/adonisjs-account-kit": "file:../oss-adonisjs-account-kit/tmp/pack/kevinjohn-adonisjs-account-kit-0.10.0.tgz",
     "@poppinss/ts-exec": "^1.5.1",
     "@types/luxon": "^3.0.0",
     "@types/node": "^24.0.0",
@@ -114,7 +122,7 @@
     "@adonisjs/limiter": "^3.0.0",
     "@adonisjs/lucid": "^22.4.2",
     "@adonisjs/session": "^8.1.0",
-    "@kevinjohn/adonisjs-account-kit": "^0.9.1",
+    "@kevinjohn/adonisjs-account-kit": "0.10.0",
     "@vinejs/vine": "^4.4.0",
     "luxon": "^3.0.0",
     "typescript": "^5.9.3 || ^6.0.3"
@@ -138,7 +146,15 @@
       "./index.ts",
       "./configure.ts",
       "./src/types.ts",
-      "./stubs/main.ts"
+      "./stubs/main.ts",
+      "./src/errors.ts",
+      "./providers/admission_provider.ts",
+      "./services/main.ts",
+      "./src/middleware.ts",
+      "./commands/approve.ts",
+      "./commands/revoke.ts",
+      "./commands/grant_invitation.ts",
+      "./commands/bootstrap.ts"
     ],
     "outDir": "./build",
     "unbundle": true,
