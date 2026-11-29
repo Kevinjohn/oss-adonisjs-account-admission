@@ -5,7 +5,7 @@ import {
   E_ADMISSION_FORBIDDEN,
   E_ADMISSION_POST_COMMIT,
 } from '../src/errors.ts'
-import type { AdmissionEvent } from '../src/types.ts'
+import type { AdmissionNotification } from '../src/types.ts'
 import { createHash } from 'node:crypto'
 import type { AccountUser } from '@kevinjohn/adonisjs-account-kit/types'
 import { useAdmissionApp } from './helpers/admission_schema.ts'
@@ -34,7 +34,7 @@ test.group('admission decisions', (group) => {
   test('an admitted approver applies each allowed transition and records who decided', async ({
     assert,
   }) => {
-    const events: AdmissionEvent[] = []
+    const events: AdmissionNotification[] = []
     const { admission } = await makeAdmission(
       kit,
       { ...approvalOnly, onEvent: async (event) => void events.push(event) },

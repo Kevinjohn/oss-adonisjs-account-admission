@@ -5,16 +5,32 @@ that use Account Kit. The application owns its routes, approval policy and notif
 
 ## Install and configure
 
-Install Account Admission alongside a compatible Account Kit build, then run:
+Once Account Admission is published, install a compatible Account Kit release first, then run:
+
+```sh
+node ace add @kevinjohn/adonisjs-account-admission --package-manager=pnpm
+```
+
+For the local extraction build, install the two local packages and configure Admission directly:
 
 ```sh
 node ace configure @kevinjohn/adonisjs-account-admission
+```
+
+After either setup command, run the migration:
+
+```sh
 node ace migration:run
 ```
 
-Configure adds `config/admission.ts`, an `account_admissions` migration, and registers the provider
-and command loader. Review the generated rules before using the gate. The scaffold denies
-application-side approvals until you supply authorisation callbacks.
+Configure adds `config/admission.ts` and an `account_admissions` migration, and registers the provider
+and command loader. In a standard `start/kernel.ts`, it also registers the named `admission`
+middleware. Review the generated rules before using the gate. The scaffold denies application-side
+approvals until you supply authorisation callbacks.
+
+Pass `--migration-directory` when running configure unattended with multiple Lucid paths, or when
+the configured path cannot be inferred. In an interactive terminal, configure offers a choice
+when it can verify all configured paths and finds no existing admission migration.
 
 The configuration may be an object or an async factory receiving the booted application. Omit a
 requirement to disable it. Admission requires every enabled requirement to pass. The `guard`
@@ -60,7 +76,8 @@ The list callback runs with the actor locked and receives the current transactio
 
 ## Gate application routes
 
-In `start/kernel.ts`, add the package middleware to the named routes:
+Configure leaves customised kernels and existing aliases in place. If your kernel has no existing
+admission entry and configure could not add one, register the middleware in its named collection:
 
 ```ts
 export const middleware = router.named({
@@ -105,6 +122,10 @@ The development dependency in this branch points to the locally packed extractio
 Account Kit. Replace the archive reference and exact peer pin with the published extraction
 release before publishing Account Admission. The Account Kit 0.10.0 rollback release predates the
 extraction seam.
+
+## Supported AdonisJS versions
+
+Account Admission supports AdonisJS 7. Its `@adonisjs/core` peer range is `^7.0.0`.
 
 ## License
 

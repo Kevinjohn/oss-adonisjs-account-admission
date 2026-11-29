@@ -1,7 +1,7 @@
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { test } from '@japa/runner'
 import { E_ADMISSION_CONFLICT } from '../src/errors.ts'
-import type { AdmissionEvent } from '../src/types.ts'
+import type { AdmissionNotification } from '../src/types.ts'
 import { useAdmissionApp } from './helpers/admission_schema.ts'
 import { allRequirements, makeAdmission } from './helpers/admission.ts'
 import { insertUser } from './helpers/fakes.ts'
@@ -12,7 +12,7 @@ test.group('admission operator', (group) => {
   test('approves and revokes by email with no actor, through the same transitions', async ({
     assert,
   }) => {
-    const events: AdmissionEvent[] = []
+    const events: AdmissionNotification[] = []
     const { admission } = await makeAdmission(kit, {
       ...allRequirements,
       onEvent: async (event) => void events.push(event),
@@ -73,7 +73,7 @@ test.group('admission operator', (group) => {
   test('grants invitation evidence once, storing a role that grants nothing', async ({
     assert,
   }) => {
-    const events: AdmissionEvent[] = []
+    const events: AdmissionNotification[] = []
     const { admission } = await makeAdmission(kit, {
       ...allRequirements,
       onEvent: async (event) => void events.push(event),

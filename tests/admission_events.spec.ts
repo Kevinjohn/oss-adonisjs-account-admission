@@ -1,6 +1,6 @@
 import { E_ACCOUNT_KIT_POST_COMMIT } from '@kevinjohn/adonisjs-account-kit/errors'
 import { test } from '@japa/runner'
-import type { AdmissionEvent } from '../src/types.ts'
+import type { AdmissionNotification } from '../src/types.ts'
 import { E_ADMISSION_POST_COMMIT } from '../src/errors.ts'
 import { useAdmissionApp } from './helpers/admission_schema.ts'
 import { allRequirements, makeAdmission, writeAdmissionRow } from './helpers/admission.ts'
@@ -10,7 +10,7 @@ test.group('admission events', (group) => {
   const kit = useAdmissionApp(group)
 
   test('a request from an account with a decision emits nothing', async ({ assert }) => {
-    const events: AdmissionEvent[] = []
+    const events: AdmissionNotification[] = []
     const { admission } = await makeAdmission(
       kit,
       { ...allRequirements, onEvent: async (event) => void events.push(event) },
@@ -29,7 +29,7 @@ test.group('admission events', (group) => {
   })
 
   test('carry ids only, a fresh operation id each, after commit', async ({ assert }) => {
-    const events: AdmissionEvent[] = []
+    const events: AdmissionNotification[] = []
     const { admission } = await makeAdmission(
       kit,
       {
@@ -95,7 +95,7 @@ test.group('admission events', (group) => {
   }) => {
     const commitFault = new Error('commit listener failed')
     const eventFault = new Error('event observer failed')
-    const events: AdmissionEvent[] = []
+    const events: AdmissionNotification[] = []
     const { admission } = await makeAdmission(
       kit,
       {
@@ -135,7 +135,7 @@ test.group('admission events', (group) => {
     assert,
   }) => {
     const unexpected = new E_ACCOUNT_KIT_POST_COMMIT('raised before commit')
-    const events: AdmissionEvent[] = []
+    const events: AdmissionNotification[] = []
     const { admission } = await makeAdmission(
       kit,
       {

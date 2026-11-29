@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import type { AdmissionEvent } from '../src/types.ts'
+import type { AdmissionNotification } from '../src/types.ts'
 import {
   E_ACCOUNT_KIT_INVALID_SESSION,
   E_ACCOUNT_KIT_UNVERIFIED_EMAIL,
@@ -14,7 +14,7 @@ test.group('admission request', (group) => {
   const kit = useAdmissionApp(group)
 
   test('records the request once and emits one event', async ({ assert }) => {
-    const events: AdmissionEvent[] = []
+    const events: AdmissionNotification[] = []
     const { admission } = await makeAdmission(
       kit,
       {

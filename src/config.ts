@@ -78,7 +78,16 @@ export async function resolveAdmissionConfig(
   }
 }
 
-/** Define static or application-aware rules for admission. The provider resolves them lazily. */
+/**
+ * Define static or application-aware rules for admission. The provider resolves them lazily.
+ *
+ * @example Allow confirmed addresses on `example.com` in `config/admission.ts`.
+ * ```ts
+ * import { defineConfig } from '@kevinjohn/adonisjs-account-admission'
+ *
+ * export default defineConfig({ domains: { allowed: ['example.com'] } })
+ * ```
+ */
 export function defineConfig(
   config:
     AdmissionConfig | ((app: ApplicationService) => AdmissionConfig | Promise<AdmissionConfig>)

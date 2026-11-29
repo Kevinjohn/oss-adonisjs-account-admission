@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { test } from '@japa/runner'
 import { AccountKit, defineConfig as defineKitConfig } from '@kevinjohn/adonisjs-account-kit'
 import type * as Root from '@kevinjohn/adonisjs-account-admission'
+import type { AdmissionCommandName } from '@kevinjohn/adonisjs-account-admission/commands'
 import type * as Types from '@kevinjohn/adonisjs-account-admission/types'
 import { bootTestApp } from './helpers/app.ts'
 import { makeConfig, makeUsersAdapter } from './helpers/fakes.ts'
@@ -36,6 +37,7 @@ if (process.env.TEST_BUILT_EXPORTS === '1')
     }
     expectTypeOf<Root.AdmissionConfig>().toEqualTypeOf<Types.AdmissionConfig>()
     expectTypeOf<Root.AdmissionDecision>().toEqualTypeOf<Types.AdmissionDecision>()
+    expectTypeOf<Types.AdmissionCommandName>().toEqualTypeOf<AdmissionCommandName>()
     expectTypeOf<Root.AccountAdmission['record']>().returns.toEqualTypeOf<
       Promise<Types.AdmissionRecord | null>
     >()

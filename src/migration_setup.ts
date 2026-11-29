@@ -14,7 +14,7 @@ function stringFlag(value: unknown, name: string): string | undefined {
   return value
 }
 
-function literalEnvironment(value: unknown): NodeJS.ProcessEnv {
+function literalEnvironment(value: unknown, environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const values: unknown[] = value === undefined ? [] : Array.isArray(value) ? value : [value]
   const env: NodeJS.ProcessEnv = Object.create(null)
   for (const assignment of values) {
@@ -23,7 +23,7 @@ function literalEnvironment(value: unknown): NodeJS.ProcessEnv {
       throw new InvalidArgumentsException('Each --env requires a unique NAME=value assignment')
     env[match[1]] = match[2]
   }
-  return { ...process.env, ...env }
+  return { ...environment, ...env }
 }
 
 async function statIfPresent(path: string) {
@@ -61,7 +61,8 @@ async function safePath(root: string, name: string, isDirectory: boolean) {
   return path
 }
 
-async function readAppFile(root: string, name: string): Promise<string | undefined> {
+/** Read an application file without following symlinks in its path. */
+export async function readAppFile(root: string, name: string): Promise<string | undefined> {
   const path = await safePath(root, name, false)
   if (await statIfPresent(path)) return readFile(path, 'utf8')
 }
@@ -227,15 +228,33 @@ async function selectMigrationDirectory(
   root: string,
   databaseConfig: string,
   fallback: string,
-  flags: Record<string, unknown>
-) {
+  {
+    flags,
+    environment,
+    choose,
+    expectedPaths,
+  }: {
+    flags: Record<string, unknown>
+    environment: NodeJS.ProcessEnv
+    choose?: (paths: string[]) => Promise<string>
+    expectedPaths?: string[]
+  }
+): Promise<Awaited<ReturnType<typeof migrationDirectory>>> {
   const explicit = stringFlag(flags['migration-directory'], 'migration-directory')
   const paths = (await configuredPaths(
     root,
     databaseConfig,
     fallback,
-    literalEnvironment(flags.env)
+    literalEnvironment(flags.env, environment)
   )) ?? [explicit ?? fallback]
+  if (
+    expectedPaths &&
+    (paths.length !== expectedPaths.length ||
+      paths.some((path, index) => path !== expectedPaths[index]))
+  )
+    throw new InvalidArgumentsException(
+      'The configured Lucid migration paths changed. Run configure again'
+    )
   const literal = paths.filter((path) => path !== undefined)
   if (!explicit && (paths.length === 0 || literal.length === 0))
     throw new InvalidArgumentsException(
@@ -285,6 +304,18 @@ async function selectMigrationDirectory(
     )
   )
     return found
+  if (choose && !found && literal.length === paths.length && !inspected.includes(null)) {
+    const options = new Set(candidates.map((candidate) => relative(root, candidate.directory)))
+    const selected = await choose([...options])
+    if (!options.has(selected))
+      throw new InvalidArgumentsException('Select one of the verified Lucid migration paths')
+    // Check the configuration and existing migrations again after waiting for input.
+    return selectMigrationDirectory(root, databaseConfig, fallback, {
+      flags: { ...flags, 'migration-directory': selected },
+      environment,
+      expectedPaths: literal,
+    })
+  }
   throw new InvalidArgumentsException(
     'The Lucid connection lists several migration paths. Pass --migration-directory with the configured path to use'
   )
@@ -318,7 +349,9 @@ export async function planAdmissionMigration(
   root: string,
   databaseConfig: string,
   migrationsPath: string,
-  flags: Record<string, unknown>
+  flags: Record<string, unknown>,
+  environment: NodeJS.ProcessEnv,
+  choose?: (paths: string[]) => Promise<string>
 ) {
   const usersTable = stringFlag(flags['users-table'], 'users-table') ?? 'users'
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(usersTable))
@@ -328,7 +361,11 @@ export async function planAdmissionMigration(
     throw new InvalidArgumentsException('--user-id-type must be integer, string or uuid')
 
   const fallback = relative(root, migrationsPath)
-  const selected = await selectMigrationDirectory(root, databaseConfig, fallback, flags)
+  const selected = await selectMigrationDirectory(root, databaseConfig, fallback, {
+    flags,
+    environment,
+    choose,
+  })
   if (selected.directory !== resolve(root, fallback)) {
     const original = await migrationDirectory(root, fallback)
     if (

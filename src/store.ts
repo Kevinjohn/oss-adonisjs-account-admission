@@ -100,6 +100,12 @@ const statuses: readonly AdmissionApprovalStatus[] = ['pending', 'approved', 're
 /**
  * Admission records ordered by creation, after `authorize.list` allows the actor. `pending` lists
  * people who asked and have no decision; omit `status` for every record.
+ *
+ * @throws {InvalidArgumentsException} If approval is disabled, a filter is invalid, or the actor is unknown.
+ * @throws {E_ADMISSION_FORBIDDEN} If the actor is not admitted or `authorize.list` denies access.
+ * @throws {AggregateError} If transaction work and cleanup both fail before commit.
+ * @throws {E_ACCOUNT_KIT_POST_COMMIT} If transaction cleanup fails after commit.
+ * @throws Propagates other errors from the transaction or `authorize.list`.
  */
 export async function paginateAdmissions(
   deps: AdmissionDependencies,

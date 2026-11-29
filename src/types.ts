@@ -9,6 +9,8 @@ import type {
   UserId,
 } from '@kevinjohn/adonisjs-account-kit/types'
 
+export type { AdmissionCommandName } from './types_commands.ts'
+
 /** Where a person stands on approval. `pending` means no decision has been recorded yet. */
 export type AdmissionApprovalStatus = 'pending' | 'approved' | 'rejected' | 'revoked'
 
@@ -44,8 +46,8 @@ export interface AdmissionDomainConfig {
   includeSubdomains?: boolean
 }
 
-/** An admission event passed to `onEvent` after commit. Carries ids only. */
-export type AdmissionEvent =
+/** An admission notification passed to `onEvent` after commit. Carries ids only. */
+export type AdmissionNotification =
   | { type: 'admission.requested'; userId: UserId; operationId: string }
   | {
       type: 'admission.approved' | 'admission.rejected' | 'admission.revoked'
@@ -84,8 +86,8 @@ export interface AdmissionConfig {
   approval?: { required: true; authorize: AdmissionAuthorizeCallbacks }
   /** Builds the middleware guard when the configuration resolves. */
   guard?: (app: ApplicationService) => AdmissionGuard | Promise<AdmissionGuard>
-  /** Receives admission events after commit. */
-  onEvent?: (event: AdmissionEvent) => Promise<void>
+  /** Receives admission notifications after commit. */
+  onEvent?: (notification: AdmissionNotification) => Promise<void>
 }
 
 /** Configuration validated for use by the admission service. */
@@ -94,7 +96,7 @@ export interface ResolvedAdmissionConfig {
   invitation: boolean
   approval: { authorize: AdmissionAuthorizeCallbacks } | null
   guard?: AdmissionGuard
-  onEvent?: (event: AdmissionEvent) => Promise<void>
+  onEvent?: (notification: AdmissionNotification) => Promise<void>
 }
 
 /** Invitation evidence recorded for an account. */

@@ -1,8 +1,9 @@
-import { mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { test } from '@japa/runner'
+import type { FileSystem } from '@japa/file-system'
 import { ListLoader } from '@adonisjs/core/ace'
 import { IgnitorFactory } from '@adonisjs/core/factories'
 import { MigrationRunner } from '@adonisjs/lucid/migration'
@@ -10,25 +11,43 @@ import Configure from '@adonisjs/core/commands/configure'
 
 // Each test runs a full ace command; V8 coverage instrumentation roughly triples its time.
 const commandTimeout = process.env.NODE_V8_COVERAGE ? 30_000 : 10_000
+const migrationPrompt = 'Select the Lucid migration directory'
+const middlewarePath = '@kevinjohn/adonisjs-account-admission/middleware/admission'
+const kernel = `import router from '@adonisjs/core/services/router'
+import server from '@adonisjs/core/services/server'
+
+server.use([() => import('#middleware/server_middleware')])
+router.use([() => import('#middleware/router_middleware')])
+export const middleware = router.named({
+  auth: () => import('#middleware/auth_middleware'),
+})
+`
+const multipleLucidPaths = `import { defineConfig } from '@adonisjs/lucid'
+export default defineConfig({ connection: 'sqlite', connections: {
+  sqlite: { client: 'better-sqlite3', migrations: { paths: ['database/migrations', 'database/tenant'] } },
+} })`
 
 test.group('admission configure', () => {
-  async function fixture() {
-    const root = await mkdtemp(join(tmpdir(), 'account-admission-configure-'))
-    await writeFile(
-      join(root, 'package.json'),
-      '{"type":"module","devDependencies":{"@adonisjs/assembler":"8.5.2"}}'
-    )
-    await writeFile(join(root, 'tsconfig.json'), '{}')
-    await writeFile(
-      join(root, 'adonisrc.ts'),
+  async function fixture(
+    fs: FileSystem,
+    chooseMigration?: { index: number; before?: () => Promise<void> }
+  ) {
+    const root = fs.basePath
+    await fs.createJson('package.json', {
+      type: 'module',
+      devDependencies: { '@adonisjs/assembler': '8.5.2' },
+    })
+    await fs.createJson('tsconfig.json', {})
+    await fs.create(
+      'adonisrc.ts',
       "import { defineConfig } from '@adonisjs/core/app'\nexport default defineConfig({ providers: [] })\n"
     )
     await symlink(
       fileURLToPath(new URL('../node_modules', import.meta.url)),
       join(root, 'node_modules')
     )
-    await mkdir(join(root, 'config'), { recursive: true })
-    await mkdir(join(root, 'database', 'migrations'), { recursive: true })
+    await fs.mkdir('config')
+    await fs.mkdir('database/migrations')
     const packageName = '@kevinjohn/adonisjs-account-admission'
     const importer = (specifier: string) =>
       specifier === packageName ? import('../index.ts') : import(specifier)
@@ -46,9 +65,41 @@ test.group('admission configure', () => {
       const { DB_CONNECTION, ENV_PATH } = process.env
       delete process.env.DB_CONNECTION
       delete process.env.ENV_PATH
+      const streams = [process.stdin, process.stdout].map((stream) => ({
+        stream,
+        original: Object.getOwnPropertyDescriptor(stream, 'isTTY'),
+      }))
       try {
-        await ignitor.ace().handle(['configure', packageName, ...args])
+        for (const { stream } of streams)
+          Object.defineProperty(stream, 'isTTY', {
+            value: chooseMigration !== undefined,
+            configurable: true,
+          })
+        const ace = ignitor.ace()
+        let promptPending = false
+        if (chooseMigration !== undefined) {
+          ace.configure(async (app) => {
+            const aceKernel = await app.container.make('ace')
+            const prompt = aceKernel.prompt
+              .trap(migrationPrompt)
+              .chooseOption(chooseMigration.index)
+            const handle = prompt.handle.bind(prompt)
+            prompt.handle = async (options) => {
+              await chooseMigration.before?.()
+              return handle(options)
+            }
+            app.terminating(() => {
+              promptPending = aceKernel.prompt.traps.prompts.has(migrationPrompt)
+            })
+          })
+        }
+        await ace.handle(['configure', packageName, ...args])
+        return { prompted: chooseMigration !== undefined && !promptPending }
       } finally {
+        for (const { stream, original } of streams) {
+          if (original) Object.defineProperty(stream, 'isTTY', original)
+          else Reflect.deleteProperty(stream, 'isTTY')
+        }
         if (DB_CONNECTION !== undefined) process.env.DB_CONNECTION = DB_CONNECTION
         if (ENV_PATH !== undefined) process.env.ENV_PATH = ENV_PATH
       }
@@ -58,9 +109,11 @@ test.group('admission configure', () => {
 
   test('renders the migration for the chosen table and id type and registers the module', async ({
     assert,
+    fs,
   }) => {
-    const { root, run } = await fixture()
+    const { root, run } = await fixture(fs)
     try {
+      await fs.create('start/kernel.ts', kernel)
       const printed: string[] = []
       const log = console.log
       console.log = (...parts: unknown[]) => printed.push(parts.join(' '))
@@ -70,29 +123,47 @@ test.group('admission configure', () => {
         console.log = log
       }
       assert.isTrue(printed.some((line) => line.includes('node ace migration:run')))
-      const migrations = await readdir(join(root, 'database', 'migrations'))
+      const migrationEntries = await fs.readDir('database/migrations')
+      const migrations = migrationEntries.map((entry) => entry.path)
       assert.lengthOf(migrations, 1)
       assert.match(migrations[0], /^\d+_create_account_admissions_table\.ts$/)
-      const migration = await readFile(join(root, 'database', 'migrations', migrations[0]), 'utf8')
+      const migration = await fs.contents(`database/migrations/${migrations[0]}`)
       assert.include(migration, "table.uuid('user_id').nullable().unique()")
       assert.include(migration, "table.string('bootstrap_email', 254).nullable().unique()")
       assert.include(migration, "table.uuid('approval_actor_id').nullable()")
       assert.equal(migration.match(/inTable\("members"\)/g)?.length, 2)
       assert.notInclude(migration, '{{')
 
-      const config = await readFile(join(root, 'config', 'admission.ts'), 'utf8')
+      const config = await fs.contents('config/admission.ts')
       assert.include(config, "from '@kevinjohn/adonisjs-account-admission'")
       assert.include(config, 'defineConfig(')
-      const rc = await readFile(join(root, 'adonisrc.ts'), 'utf8')
+      const rc = await fs.contents('adonisrc.ts')
       assert.include(rc, '@kevinjohn/adonisjs-account-admission/admission_provider')
       assert.include(rc, '@kevinjohn/adonisjs-account-admission/commands')
+      const registered = await fs.contents('start/kernel.ts')
+      assert.include(registered, `admission: () => import('${middlewarePath}')`)
+      for (const line of kernel.split('\n').filter(Boolean)) assert.include(registered, line)
+      await run()
+      assert.equal(await fs.contents('start/kernel.ts'), registered)
     } finally {
       await rm(root, { recursive: true, force: true })
     }
   }).timeout(commandTimeout)
 
-  test('never overwrites the config or adds a second migration', async ({ assert }) => {
-    const { root, run } = await fixture()
+  test('leaves the host-owned {key} alias in the named stack unchanged')
+    .with([{ key: 'admission' }, { key: "'admission'" }])
+    .timeout(commandTimeout)
+    .run(async ({ assert, fs }, { key }) => {
+      const { run } = await fixture(fs)
+      const custom = kernel.replace('  auth:', `  ${key}:`)
+      await fs.create('start/kernel.ts', custom)
+      await run()
+      assert.equal(await fs.contents('start/kernel.ts'), custom)
+      assert.isTrue(await fs.exists('config/admission.ts'))
+    })
+
+  test('never overwrites the config or adds a second migration', async ({ assert, fs }) => {
+    const { root, run } = await fixture(fs)
     try {
       await run()
       const ownConfig = 'export default { owner: true }\n'
@@ -114,8 +185,9 @@ test.group('admission configure', () => {
 
   test('keeps the Account Kit migration and existing provider and command imports on upgrade', async ({
     assert,
+    fs,
   }) => {
-    const { root, run } = await fixture()
+    const { root, run } = await fixture(fs)
     const migrations = join(root, 'database/migrations')
     const legacy = '1791906378315_account_kit_admission_create_account_admissions.ts'
     const ownMigration = '// Application-owned admission history\n'
@@ -149,8 +221,9 @@ export default defineConfig({
 
   test('installs after users in the primary Lucid path, runs with foreign keys, and preserves the migration on rerun', async ({
     assert,
+    fs,
   }) => {
-    const { root, run } = await fixture()
+    const { root, run } = await fixture(fs)
     const directory = join(root, 'db/company/prior#review')
     const configPath = join(root, 'config/database.ts')
     const users = '9999999999000_create_users.ts'
@@ -228,8 +301,9 @@ export default class extends BaseSchema {
 
   test('uses the selected connection from an absolute environment directory in the application', async ({
     assert,
+    fs,
   }) => {
-    const { root, run } = await fixture()
+    const { root, run } = await fixture(fs)
     const deployment = join(root, 'deployment')
     try {
       await mkdir(deployment)
@@ -254,17 +328,16 @@ export default defineConfig({ connection: env.get('DB_CONNECTION'), connections:
 
   test('installs into the configured path named by --migration-directory and otherwise writes nothing', async ({
     assert,
+    fs,
   }) => {
-    const { root, run } = await fixture()
+    const { root, run } = await fixture(fs)
     const previousExitCode = process.exitCode
     const errors: string[] = []
     const logError = console.error
     try {
       await mkdir(join(root, 'database/tenant'))
-      await writeFile(
-        join(root, 'config/database.ts'),
-        "import { defineConfig } from '@adonisjs/lucid'\nexport default defineConfig({ connection: 'sqlite', connections: { sqlite: { client: 'better-sqlite3', migrations: { paths: ['database/migrations', 'database/tenant'] } } } })"
-      )
+      await fs.create('start/kernel.ts', kernel)
+      await fs.create('config/database.ts', multipleLucidPaths)
       console.error = (...parts: unknown[]) => errors.push(parts.join(' '))
       await run()
       console.error = logError
@@ -275,6 +348,7 @@ export default defineConfig({ connection: env.get('DB_CONNECTION'), connections:
         )
       )
       await assert.rejects(() => readFile(join(root, 'config', 'admission.ts'), 'utf8'))
+      assert.equal(await fs.contents('start/kernel.ts'), kernel)
 
       process.exitCode = undefined
       await run('--migration-directory=database/tenant')
@@ -288,10 +362,59 @@ export default defineConfig({ connection: env.get('DB_CONNECTION'), connections:
     }
   }).timeout(commandTimeout)
 
+  test('prompts for a verified Lucid path in a terminal after handling an explicit flag', async ({
+    assert,
+    fs,
+  }) => {
+    const { run } = await fixture(fs, { index: 1 })
+    const previousExitCode = process.exitCode
+    try {
+      await fs.create('config/database.ts', multipleLucidPaths)
+      const explicit = await run('--migration-directory=database/other')
+      assert.isFalse(explicit.prompted)
+      assert.equal(process.exitCode, 1)
+      assert.isFalse(await fs.exists('config/admission.ts'))
+
+      const interactive = await run()
+      assert.isTrue(interactive.prompted)
+      assert.equal(process.exitCode, 0)
+      assert.lengthOf(await fs.readDir('database/tenant'), 1)
+      assert.lengthOf(await fs.readDir('database/migrations'), 0)
+    } finally {
+      process.exitCode = previousExitCode
+    }
+  }).timeout(commandTimeout)
+
+  test('refuses an interactive choice when the configured paths change before confirmation', async ({
+    assert,
+    fs,
+  }) => {
+    const { run } = await fixture(fs, {
+      index: 1,
+      before: () =>
+        fs.create(
+          'config/database.ts',
+          multipleLucidPaths.replace("'database/migrations'", "'database/landlord'")
+        ),
+    })
+    const previousExitCode = process.exitCode
+    try {
+      await fs.create('config/database.ts', multipleLucidPaths)
+      const result = await run()
+      assert.isTrue(result.prompted)
+      assert.equal(process.exitCode, 1)
+      assert.isFalse(await fs.exists('config/admission.ts'))
+      assert.lengthOf(await fs.readDir('database/tenant'), 0)
+    } finally {
+      process.exitCode = previousExitCode
+    }
+  }).timeout(commandTimeout)
+
   test('installs into the --migration-directory named for a dynamic Lucid path', async ({
     assert,
+    fs,
   }) => {
-    const { root, run } = await fixture()
+    const { root, run } = await fixture(fs)
     const previousExitCode = process.exitCode
     try {
       await writeFile(
@@ -319,8 +442,9 @@ export default defineConfig({ connection: env.get('DB_CONNECTION'), connections:
 
   test('refuses a selected path that lacks the admission migration another configured path holds', async ({
     assert,
+    fs,
   }) => {
-    const { root, run } = await fixture()
+    const { root, run } = await fixture(fs)
     const previousExitCode = process.exitCode
     const errors: string[] = []
     const logError = console.error
@@ -364,8 +488,8 @@ export default defineConfig({ connection: env.get('DB_CONNECTION'), connections:
     }
   }).timeout(commandTimeout)
 
-  test('refuses an unsupported id type without writing', async ({ assert }) => {
-    const { root, run } = await fixture()
+  test('refuses an unsupported id type without writing', async ({ assert, fs }) => {
+    const { root, run } = await fixture(fs)
     try {
       // Ace reports the failure through the process exit code; keep the test run's own.
       const previousExitCode = process.exitCode
@@ -393,6 +517,16 @@ const dbConfig = defineConfig({ connection: 'sqlite', connections: {
 } })
 export const settings = dbConfig
 export default dbConfig`,
+      message: /Pass --migration-directory/,
+    },
+    {
+      name: 'a Lucid path list with an unknown path even in a terminal',
+      chooseMigration: { index: 0 },
+      database: `import { defineConfig } from '@adonisjs/lucid'
+const otherPath = 'database/custom'
+export default defineConfig({ connection: 'sqlite', connections: {
+  sqlite: { client: 'better-sqlite3', migrations: { paths: ['database/migrations', otherPath] } },
+} })`,
       message: /Pass --migration-directory/,
     },
     {
@@ -427,8 +561,11 @@ export default dbConfig`,
   ] as const
 
   for (const input of unsafeInputs) {
-    test(`configure refuses ${input.name} without writing`, async ({ assert }) => {
-      const { root, run } = await fixture()
+    test(`configure refuses ${input.name} without writing`, async ({ assert, fs }) => {
+      const { root, run } = await fixture(
+        fs,
+        'chooseMigration' in input ? input.chooseMigration : undefined
+      )
       const rcPath = join(root, 'adonisrc.ts')
       const migrationPath = join(root, 'database/migrations')
       const previousExitCode = process.exitCode
@@ -458,7 +595,8 @@ export default defineConfig({ connection: env.get('DB_CONNECTION'), connections:
         const args: string[] = 'args' in input ? [...input.args] : []
         if ('envDirectory' in input)
           args.push('--env=NODE_ENV=production', `--env=ENV_PATH=${input.envDirectory(root)}`)
-        await run(...args)
+        const result = await run(...args)
+        assert.isFalse(result.prompted)
 
         assert.equal(process.exitCode, 1)
         assert.match(diagnostics.join('\n'), input.message)
