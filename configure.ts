@@ -2,6 +2,7 @@ import type Configure from '@adonisjs/core/commands/configure'
 import type { CodeTransformer } from '@adonisjs/assembler/code_transformer'
 import { InvalidArgumentsException, RuntimeException } from '@adonisjs/core/exceptions'
 import { relative } from 'node:path'
+import type { CallExpression, Expression, Node } from 'typescript'
 import { planAdmissionMigration, readAppFile } from './src/migration_setup.ts'
 import { stubsRoot } from './stubs/main.ts'
 
@@ -22,33 +23,81 @@ async function inspectRc(source: string) {
     config.arguments[0]
   if (!options || !ts.isObjectLiteralExpression(options))
     throw new InvalidArgumentsException('adonisrc.ts must pass an object literal to defineConfig')
-  const getProperty = (name: string) =>
-    options.properties.find(
-      (entry) =>
-        entry.name &&
-        (ts.isIdentifier(entry.name) || ts.isStringLiteral(entry.name)) &&
-        entry.name.text === name
-    )
+
+  function findFirstConfigCall(node: Node): CallExpression | undefined {
+    if (ts.isCallExpression(node) && node.expression.getText(file) === 'defineConfig') return node
+    return ts.forEachChild(node, findFirstConfigCall)
+  }
+
+  // Assembler edits the first call, which must be the one the app exports.
+  if (findFirstConfigCall(file) !== config)
+    throw new InvalidArgumentsException('adonisrc.ts must export the first defineConfig call')
+
+  const propertyKey = (name: Node | undefined) =>
+    name && (ts.isIdentifier(name) || ts.isStringLiteral(name)) ? name.text : undefined
+  if (options.properties.some(({ name }) => name && ts.isComputedPropertyName(name)))
+    throw new InvalidArgumentsException('adonisrc.ts must use static config property names')
+  const lastSpread = options.properties.findLastIndex(ts.isSpreadAssignment)
   const getList = (name: string) => {
-    const property = getProperty(name)
+    const properties = options.properties.filter((entry) => propertyKey(entry.name) === name)
+    const [property] = properties
+    if (lastSpread >= 0 && (!property || options.properties.indexOf(property) <= lastSpread))
+      throw new InvalidArgumentsException(
+        'adonisrc.ts must define providers and commands after the last spread'
+      )
     if (!property) return []
+    if (properties.length !== 1 || !property.name || !ts.isIdentifier(property.name))
+      throw new InvalidArgumentsException(`adonisrc.ts must use one unquoted ${name} property`)
     if (!ts.isPropertyAssignment(property) || !ts.isArrayLiteralExpression(property.initializer))
       throw new InvalidArgumentsException(`adonisrc.ts ${name} must be an array literal`)
     return property.initializer.elements
   }
-  getList('providers')
-  const commandRegistered = getList('commands').some((entry) => {
-    if (!ts.isArrowFunction(entry) || !ts.isCallExpression(entry.body)) return false
-    const [specifier] = entry.body.arguments
-    return (
-      entry.body.expression.kind === ts.SyntaxKind.ImportKeyword &&
-      specifier &&
-      ts.isStringLiteral(specifier) &&
-      specifier.text === commandPath
-    )
-  })
+
+  function literalImportPath(loader: Expression | undefined) {
+    if (!loader || !ts.isArrowFunction(loader)) return
+    let call: Node | undefined = loader.body
+    if (ts.isBlock(call)) {
+      const [statement] = call.statements
+      call =
+        call.statements.length === 1 && ts.isReturnStatement(statement)
+          ? statement.expression
+          : undefined
+    }
+    if (!call || !ts.isCallExpression(call) || call.expression.kind !== ts.SyntaxKind.ImportKeyword)
+      return
+    const [specifier] = call.arguments
+    if (specifier && ts.isStringLiteral(specifier)) return specifier.text
+  }
+
+  for (const entry of getList('providers')) {
+    let loader: Expression | undefined = entry
+    if (ts.isObjectLiteralExpression(entry)) {
+      const fileProperties = entry.properties.filter(
+        (property) => propertyKey(property.name) === 'file'
+      )
+      const [fileProperty] = fileProperties
+      loader =
+        fileProperties.length === 1 &&
+        ts.isPropertyAssignment(fileProperty) &&
+        ts.isIdentifier(fileProperty.name) &&
+        entry.properties.every((property) => propertyKey(property.name) !== undefined)
+          ? fileProperty.initializer
+          : undefined
+    }
+    if (!literalImportPath(loader))
+      throw new InvalidArgumentsException('adonisrc.ts provider entries must use literal imports')
+  }
+
+  const commandRegistered = getList('commands').some(
+    (entry) => literalImportPath(entry) === commandPath
+  )
   // The Assembler resolves its own start directory from literal adonisrc settings.
-  return { commandRegistered, usesDefaultStart: !getProperty('directories') }
+  return {
+    commandRegistered,
+    usesDefaultStart:
+      lastSpread < 0 &&
+      !options.properties.some((entry) => propertyKey(entry.name) === 'directories'),
+  }
 }
 
 /** Only edit the starter's exported, literal named middleware collection. */

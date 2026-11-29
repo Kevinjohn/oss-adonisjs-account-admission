@@ -198,12 +198,14 @@ test.group('admission configure', () => {
       await writeFile(
         join(root, 'adonisrc.ts'),
         `import { defineConfig } from '@adonisjs/core/app'
+const shared = { preloads: [] }
 export default defineConfig({
+  ...shared,
   providers: [
-    () => import('@kevinjohn/adonisjs-account-kit/account_kit_provider'),
+    { file: () => import('@kevinjohn/adonisjs-account-kit/account_kit_provider'), environment: ['web', 'console'] },
     () => import("@kevinjohn/adonisjs-account-admission/admission_provider"),
   ],
-  commands: [() => import("@kevinjohn/adonisjs-account-admission/commands")],
+  commands: [() => { return import("@kevinjohn/adonisjs-account-admission/commands") }],
 })`
       )
       await run()
@@ -211,6 +213,7 @@ export default defineConfig({
       assert.equal(rc.split('@kevinjohn/adonisjs-account-admission/admission_provider').length, 2)
       assert.equal(rc.split('@kevinjohn/adonisjs-account-admission/commands').length, 2)
       assert.include(rc, '@kevinjohn/adonisjs-account-kit/account_kit_provider')
+      assert.include(rc, '...shared')
       assert.deepEqual(await readdir(migrations), [legacy])
       assert.equal(await readFile(join(migrations, legacy), 'utf8'), ownMigration)
       assert.equal(await readFile(join(root, 'config/admission.ts'), 'utf8'), ownConfig)
@@ -549,6 +552,47 @@ export default defineConfig({ connection: 'sqlite', connections: {
       name: 'a nonliteral command list',
       rc: "import { defineConfig } from '@adonisjs/core/app'\nconst commands = []\nexport default defineConfig({ providers: [], commands })\n",
       message: /commands must be an array literal/,
+    },
+    {
+      name: 'registration arrays inherited from a spread',
+      rc: `import { defineConfig } from '@adonisjs/core/app'
+const shared = { providers: [() => import('@adonisjs/lucid/database_provider')], commands: [] }
+export default defineConfig({ ...shared })`,
+      message: /after the last spread/,
+    },
+    {
+      name: 'a spread after the registration arrays',
+      rc: `import { defineConfig } from '@adonisjs/core/app'
+const shared = { providers: [() => import('@adonisjs/lucid/database_provider')] }
+export default defineConfig({ providers: [], commands: [], ...shared })`,
+      message: /after the last spread/,
+    },
+    {
+      name: 'quoted registration keys',
+      rc: `import { defineConfig } from '@adonisjs/core/app'
+export default defineConfig({ 'providers': [() => import('@adonisjs/lucid/database_provider')], 'commands': [] })`,
+      message: /unquoted providers/,
+    },
+    {
+      name: 'a computed registration key',
+      rc: `import { defineConfig } from '@adonisjs/core/app'
+const key = 'providers'
+export default defineConfig({ [key]: [], commands: [] })`,
+      message: /static config property names/,
+    },
+    {
+      name: 'a non-exported defineConfig call before the active config',
+      rc: `import { defineConfig } from '@adonisjs/core/app'
+const testing = defineConfig({ providers: [], commands: [] })
+export default defineConfig({ providers: [], commands: [] })`,
+      message: /first defineConfig call/,
+    },
+    {
+      name: 'a provider loader that calls a helper',
+      rc: `import { defineConfig } from '@adonisjs/core/app'
+const load = () => import('@adonisjs/lucid/database_provider')
+export default defineConfig({ providers: [() => load()], commands: [] })`,
+      message: /provider entries must use literal imports/,
     },
     {
       name: 'two existing admission migrations',

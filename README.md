@@ -34,6 +34,11 @@ and command loader. In a standard `start/kernel.ts`, it also registers the named
 middleware. Review the generated rules before using the gate. The scaffold denies application-side
 approvals until you supply authorisation callbacks.
 
+Configure updates a default-exported `defineConfig` with literal `providers` and `commands`
+arrays. If your config uses spreads, put those arrays after the last spread. Use unquoted
+registry keys and direct `import()` loaders for provider entries. Configure refuses unsupported
+registry shapes before writing any files.
+
 Pass `--migration-directory` when running configure unattended with multiple Lucid paths, or when
 the configured path cannot be inferred. In an interactive terminal, configure offers a choice
 when it can verify all configured paths and finds no existing admission migration.
