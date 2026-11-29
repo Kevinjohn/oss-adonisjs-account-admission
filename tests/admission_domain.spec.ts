@@ -11,6 +11,8 @@ const matches = (email: string, rule = exact) => {
 test.group('admission domain', () => {
   test('matches the exact domain only unless subdomains are included', ({ assert }) => {
     assert.isTrue(matches('person@example.com'))
+    assert.isTrue(matches(' Person@Example.COM '))
+    assert.equal(extractEmailDomain(' Person@Example.COM '), 'example.com')
     assert.isFalse(matches('person@mail.example.com'))
     assert.isTrue(matches('person@mail.example.com', nested))
     assert.isTrue(matches('person@a.b.example.com', nested))

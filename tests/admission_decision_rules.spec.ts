@@ -118,4 +118,11 @@ test.group('admission decision rules', () => {
       { met: false, reason: 'not_allowed' }
     )
   })
+
+  test('normalizes mixed-case user.email when evaluating domain admission', async ({ assert }) => {
+    const config = await defineConfig(requirementConfig.domain)
+    const decision = evaluateAdmission(config, user({ email: ' Person@Example.TEST ' }), null)
+    assert.isTrue(decision.admitted)
+    assert.deepEqual(decision.requirements.domain, { met: true })
+  })
 })

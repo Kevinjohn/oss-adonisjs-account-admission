@@ -10,3 +10,8 @@
 - Register opt-in admission middleware in standard kernels and prompt for a verified Lucid
   migration directory when an interactive install has several safe choices.
 - Use the published Account Kit 0.11.0 extraction release.
+- Normalize mixed-case email addresses in `extractEmailDomain()` so `evaluateAdmission()` handles
+  custom adapters that preserve email casing.
+- Add a commented `guard` example to `stubs/config/admission.stub` for `middleware.admission()`.
+- Add `test:built-exports` and `test:consumer` package scripts, release and compatibility workflows,
+  and repository community files.

@@ -1,7 +1,19 @@
 {{{ exports({ to: app.configPath('admission.ts') }) }}}
 import { defineConfig } from '@kevinjohn/adonisjs-account-admission'
+// import { createManagedGuard } from '@kevinjohn/adonisjs-account-kit/http'
 
 export default defineConfig({
+  /**
+   * Required when using middleware.admission(). Return the same named guard and strategy that
+   * Account Kit uses.
+   */
+  // guard: () =>
+  //   createManagedGuard({
+  //     name: 'web',
+  //     strategy: 'session',
+  //     loadUser: async () => (await import('#models/user')).default,
+  //   }),
+
   /**
    * Admit only confirmed addresses on these domains. Omit to disable.
    */
