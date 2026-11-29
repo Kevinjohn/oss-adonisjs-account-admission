@@ -5,13 +5,19 @@ that use Account Kit. The application owns its routes, approval policy and notif
 
 ## Install and configure
 
-Once Account Admission is published, install a compatible Account Kit release first, then run:
+Install the [Account Kit 0.11.0 release](https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/tag/v0.11.0) first.
+
+```sh
+pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.11.0/kevinjohn-adonisjs-account-kit-0.11.0.tgz
+```
+
+Once Account Admission is published, install and configure it with:
 
 ```sh
 node ace add @kevinjohn/adonisjs-account-admission --package-manager=pnpm
 ```
 
-For the local extraction build, install the two local packages and configure Admission directly:
+If you have already installed Admission, configure it directly:
 
 ```sh
 node ace configure @kevinjohn/adonisjs-account-admission
@@ -118,10 +124,8 @@ imports to the companion package. Move callback registration into the `defineCon
 it needs application services. Rename `domain` to `domains` and `onAdmissionNotification` to
 `onEvent`. Update route registration and error handling to the APIs above.
 
-The development dependency in this branch points to the locally packed extraction build of
-Account Kit. Replace the archive reference and exact peer pin with the published extraction
-release before publishing Account Admission. The Account Kit 0.10.0 rollback release predates the
-extraction seam.
+Admission requires Account Kit 0.11.0. Its development dependency uses the published archive and
+its peer declaration pins the same version.
 
 ## Supported AdonisJS versions
 

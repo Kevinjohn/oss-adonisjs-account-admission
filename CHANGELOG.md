@@ -9,3 +9,4 @@
   callback in the admission config is `onEvent`.
 - Register opt-in admission middleware in standard kernels and prompt for a verified Lucid
   migration directory when an interactive install has several safe choices.
+- Use the published Account Kit 0.11.0 extraction release.

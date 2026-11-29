@@ -45,8 +45,8 @@ importers:
         specifier: ^5.3.0
         version: 5.4.0
       '@kevinjohn/adonisjs-account-kit':
-        specifier: file:../oss-adonisjs-account-kit/tmp/pack/kevinjohn-adonisjs-account-kit-0.10.0.tgz
-        version: file:../oss-adonisjs-account-kit/tmp/pack/kevinjohn-adonisjs-account-kit-0.10.0.tgz(33f6678884d07d998b555c32af0fa888)
+        specifier: https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.11.0/kevinjohn-adonisjs-account-kit-0.11.0.tgz
+        version: https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.11.0/kevinjohn-adonisjs-account-kit-0.11.0.tgz(33f6678884d07d998b555c32af0fa888)
       '@poppinss/ts-exec':
         specifier: ^1.5.1
         version: 1.5.2
@@ -548,9 +548,9 @@ packages:
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
 
-  '@kevinjohn/adonisjs-account-kit@file:../oss-adonisjs-account-kit/tmp/pack/kevinjohn-adonisjs-account-kit-0.10.0.tgz':
-    resolution: {integrity: sha512-GPyFgB0ATVEVyJ43zdYcDmu+EBXWXZh4C8wuSULiVzslP1LM4wPxBtTZfITQbLgHXpuh7C3NwOYs+/PyGYO0IQ==, tarball: file:../oss-adonisjs-account-kit/tmp/pack/kevinjohn-adonisjs-account-kit-0.10.0.tgz}
-    version: 0.10.0
+  '@kevinjohn/adonisjs-account-kit@https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.11.0/kevinjohn-adonisjs-account-kit-0.11.0.tgz':
+    resolution: {integrity: sha512-Kkdfqzvl2URDqHzNVbF0MOTGLWbbBx3ADU3zahIrcU6aOxuHbJUwyWo/XxlABxQAR6fd8W+Ec9zn4/rjZaxKqw==, tarball: https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.11.0/kevinjohn-adonisjs-account-kit-0.11.0.tgz}
+    version: 0.11.0
     engines: {node: '>=24.0.0'}
     peerDependencies:
       '@adonisjs/assembler': ^8.0.0
@@ -3328,7 +3328,7 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.3
       '@jridgewell/sourcemap-codec': 1.6.0
 
-  '@kevinjohn/adonisjs-account-kit@file:../oss-adonisjs-account-kit/tmp/pack/kevinjohn-adonisjs-account-kit-0.10.0.tgz(33f6678884d07d998b555c32af0fa888)':
+  '@kevinjohn/adonisjs-account-kit@https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.11.0/kevinjohn-adonisjs-account-kit-0.11.0.tgz(33f6678884d07d998b555c32af0fa888)':
     dependencies:
       '@adonisjs/core': 7.7.1(@adonisjs/assembler@8.6.1(typescript@5.9.3))(@vinejs/vine@4.4.0)(supports-color@10.2.2)(youch@4.1.1)
       '@adonisjs/limiter': 3.1.0(@adonisjs/assembler@8.6.1(typescript@5.9.3))(@adonisjs/core@7.7.1(@adonisjs/assembler@8.6.1(typescript@5.9.3))(@vinejs/vine@4.4.0)(supports-color@10.2.2)(youch@4.1.1))(@adonisjs/lucid@22.5.1(@adonisjs/assembler@8.6.1(typescript@5.9.3))(@adonisjs/core@7.7.1(@adonisjs/assembler@8.6.1(typescript@5.9.3))(@vinejs/vine@4.4.0)(supports-color@10.2.2)(youch@4.1.1))(@vinejs/vine@4.4.0)(better-sqlite3@13.2.0)(luxon@3.7.2)(pg@8.23.1)(supports-color@10.2.2))
