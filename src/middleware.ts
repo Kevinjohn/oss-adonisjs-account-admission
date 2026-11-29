@@ -5,13 +5,11 @@ import type { AdmissionMiddlewareOptions } from './types.ts'
 /**
  * Gate application routes using the configured or route-specific Account Kit guard.
  *
- * @example Register the named middleware in `start/kernel.ts`.
+ * @example Construct middleware for an application-owned integration.
  * ```ts
- * import router from '@adonisjs/core/services/router'
+ * import AdmissionMiddleware from '@kevinjohn/adonisjs-account-admission/middleware/admission'
  *
- * export const middleware = router.named({
- *   admission: () => import('@kevinjohn/adonisjs-account-admission/middleware/admission'),
- * })
+ * const admission = new AdmissionMiddleware({ active: false })
  * ```
  */
 export default class AdmissionMiddleware {
