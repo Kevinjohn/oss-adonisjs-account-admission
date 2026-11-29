@@ -1,0 +1,351 @@
+import type { AccountKit } from '@kevinjohn/adonisjs-account-kit'
+import {
+  E_ACCOUNT_KIT_INVALID_SESSION,
+  E_ACCOUNT_KIT_UNVERIFIED_EMAIL,
+} from '@kevinjohn/adonisjs-account-kit/errors'
+import { sqlTimestamp } from '@kevinjohn/adonisjs-account-kit/transaction'
+import type {
+  AccountUser,
+  CurrentAccount,
+  CurrentAccountInput,
+  OperatorInviteResult,
+  Trx,
+  UserId,
+} from '@kevinjohn/adonisjs-account-kit/types'
+import { DateTime } from 'luxon'
+import { randomUUID } from 'node:crypto'
+import { decideAdmission } from './decisions.ts'
+import {
+  evaluateAdmission,
+  extractEmailDomain,
+  isDomainAllowed,
+  normalizeEmail,
+  requireApproval,
+} from './domain.ts'
+import { E_ADMISSION_REQUIRED } from './errors.ts'
+import { withAdmissionEvent } from './events.ts'
+import {
+  applyOperatorDecision,
+  bootstrapOperatorInvitation,
+  cancelBootstrap,
+  grantOperatorInvitation,
+} from './operator.ts'
+import {
+  paginateAdmissions,
+  readAdmissionRow,
+  toAdmissionRecord,
+  upsertAdmissionRow,
+} from './store.ts'
+import type {
+  AdmissionApprovalStatus,
+  AdmissionDecision,
+  AdmissionDependencies,
+  AdmissionGuard,
+  AdmissionPage,
+  AdmissionRecord,
+} from './types.ts'
+
+/**
+ * Admission: whether a verified account may use the application. Resolve it with
+ * `app.container.make(AccountAdmission)`. The decision is read from the database on every call.
+ *
+ * @example
+ * ```ts
+ * import { AccountAdmission } from '@kevinjohn/adonisjs-account-admission'
+ * import app from '@adonisjs/core/services/app'
+ *
+ * const admission = await app.container.make(AccountAdmission)
+ * const record = await admission.record(userId)
+ * ```
+ */
+export class AccountAdmission {
+  readonly #deps: AdmissionDependencies
+
+  constructor(deps: AdmissionDependencies) {
+    this.#deps = deps
+  }
+
+  /** The connected Account Kit service. */
+  get kit(): AccountKit {
+    return this.#deps.kit
+  }
+
+  /** The configured guard, when middleware can use it as a default. */
+  get guard(): AdmissionGuard | undefined {
+    return this.#deps.config.guard
+  }
+
+  /**
+   * Evaluates the enabled requirements for `user`. The caller holds the user lock in `trx`.
+   *
+   * @example
+   * ```ts
+   * const decision = await admission.decide(user, trx)
+   * ```
+   */
+  async decide(user: AccountUser, trx: Trx): Promise<AdmissionDecision> {
+    return evaluateAdmission(this.#deps.config, user, await readAdmissionRow(trx, user.id))
+  }
+
+  /**
+   * Evaluates admission in the same transaction as `kit.authentication.withCurrent`. That
+   * holds the account lock and locks the credential row when the strategy has one.
+   *
+   * @example
+   * ```ts
+   * const { account, decision } = await admission.current(current)
+   * ```
+   *
+   * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
+   */
+  current(
+    input: CurrentAccountInput
+  ): Promise<{ account: CurrentAccount; decision: AdmissionDecision }> {
+    return this.kit.authentication.withCurrent(input, async ({ account, trx }) => {
+      const user = await this.kit.users.findById(input.userId, trx)
+      if (!user) throw new E_ACCOUNT_KIT_INVALID_SESSION()
+      return { account, decision: await this.decide(user, trx) }
+    })
+  }
+
+  /**
+   * The gate for protected routes. Like `current`, then throws `E_ACCOUNT_KIT_UNVERIFIED_EMAIL` for an
+   * unconfirmed account (unless `active: false`) and `E_ADMISSION_REQUIRED` unless admitted.
+   *
+   * @example
+   * ```ts
+   * const { account } = await admission.require(current)
+   * ```
+   *
+   * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
+   */
+  async require(
+    input: CurrentAccountInput,
+    options: { active?: boolean } = {}
+  ): Promise<{ account: CurrentAccount; decision: AdmissionDecision }> {
+    const result = await this.current(input)
+    if (options.active !== false && !result.account.active)
+      throw new E_ACCOUNT_KIT_UNVERIFIED_EMAIL()
+    if (!result.decision.admitted) throw new E_ADMISSION_REQUIRED(result.decision)
+    return result
+  }
+
+  /**
+   * Whether the user is admitted; false for an unknown user. For `authorize` and
+   * `exportAccountData` callbacks: pass their `trx` when they have one.
+   *
+   * @example
+   * ```ts
+   * const admitted = await admission.isAdmitted(userId, trx)
+   * ```
+   */
+  async isAdmitted(userId: UserId, trx?: Trx): Promise<boolean> {
+    const user = await this.kit.users.findById(userId, trx)
+    if (!user) return false
+    const row = await readAdmissionRow(trx ?? this.#deps.db.connection(), user.id)
+    return evaluateAdmission(this.#deps.config, user, row).admitted
+  }
+
+  /**
+   * The user's admission record, or null for an unknown user or one with no admission row. Pass the
+   * caller's `trx` to see its uncommitted writes. Ids reach the users adapter as given, as in
+   * `isAdmitted`.
+   *
+   * @example
+   * ```ts
+   * const record = await admission.record(userId)
+   * ```
+   */
+  async record(userId: UserId, trx?: Trx): Promise<AdmissionRecord | null> {
+    const user = await this.kit.users.findById(userId, trx)
+    if (!user) return null
+    const row = await readAdmissionRow(trx ?? this.#deps.db.connection(), user.id)
+    return row ? toAdmissionRecord(row, user.email) : null
+  }
+
+  /**
+   * Whether `email` would meet the domain requirement once confirmed. True when the requirement is
+   * off; false, never throwing, for a malformed address.
+   *
+   * @example
+   * ```ts
+   * const eligible = admission.eligibleDomain('sam@example.test')
+   * ```
+   */
+  eligibleDomain(email: string): boolean {
+    const rule = this.#deps.config.domain
+    if (!rule) return true
+    if (typeof email !== 'string') return false
+    const domain = extractEmailDomain(normalizeEmail(email))
+    return domain !== null && isDomainAllowed(domain, rule)
+  }
+
+  /**
+   * Records that the signed-in person asked for approval, so `list({ status: 'pending' })` shows
+   * them. Idempotent; emits `admission.requested` once. Refuses an unconfirmed account.
+   *
+   * @example
+   * ```ts
+   * const record = await admission.request(current)
+   * ```
+   *
+   * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
+   */
+  async request(input: CurrentAccountInput): Promise<AdmissionRecord> {
+    requireApproval(this.#deps.config)
+    const operationId = randomUUID()
+    const { record } = await withAdmissionEvent<{ record: AdmissionRecord; first: boolean }>(
+      this.#deps.config,
+      (capture) =>
+        this.kit.authentication.withCurrent(input, async ({ account, trx }) => {
+          if (!account.active) throw new E_ACCOUNT_KIT_UNVERIFIED_EMAIL()
+          const user = await this.kit.users.findById(input.userId, trx)
+          if (!user) throw new E_ACCOUNT_KIT_INVALID_SESSION()
+          let row = await readAdmissionRow(trx, user.id)
+          const firstRequest = !row || row.requested_at === null
+          // A decided account has nothing for an approver to act on.
+          const undecided = !row || row.approval_status === null
+          if (firstRequest) {
+            const now = sqlTimestamp(trx, DateTime.utc())
+            row = await upsertAdmissionRow(trx, user.id, { requested_at: now }, now)
+          }
+          return capture(trx, {
+            record: toAdmissionRecord(row!, user.email),
+            first: firstRequest && undecided,
+          })
+        }),
+      (value) =>
+        value.first
+          ? { type: 'admission.requested', userId: value.record.userId, operationId }
+          : null
+    )
+    return record
+  }
+
+  /**
+   * Approves `userId`. The actor must be admitted, not the subject, and allowed by `decide`.
+   *
+   * @example
+   * ```ts
+   * await admission.approve({ actorId, userId })
+   * ```
+   *
+   * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
+   */
+  approve(input: { actorId: UserId; userId: UserId }): Promise<AdmissionRecord> {
+    return decideAdmission(this.#deps, input, 'approve')
+  }
+
+  /**
+   * Rejects `userId`, who has no decision yet. Same actor rules as `approve`.
+   *
+   * @example
+   * ```ts
+   * await admission.reject({ actorId, userId })
+   * ```
+   *
+   * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
+   */
+  reject(input: { actorId: UserId; userId: UserId }): Promise<AdmissionRecord> {
+    return decideAdmission(this.#deps, input, 'reject')
+  }
+
+  /**
+   * Revokes an approved `userId`. Sessions stay; the next gated request is refused.
+   *
+   * @example
+   * ```ts
+   * await admission.revoke({ actorId, userId })
+   * ```
+   *
+   * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
+   */
+  revoke(input: { actorId: UserId; userId: UserId }): Promise<AdmissionRecord> {
+    return decideAdmission(this.#deps, input, 'revoke')
+  }
+
+  /**
+   * Admission records a page at a time, after `authorize.list` allows the locked actor.
+   *
+   * @example
+   * ```ts
+   * const page = await admission.list({ actorId, status: 'pending', limit: 20 })
+   * ```
+   *
+   * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
+   */
+  list(input: {
+    actorId: UserId
+    status?: AdmissionApprovalStatus
+    cursor?: string
+    limit?: number
+  }): Promise<AdmissionPage> {
+    return paginateAdmissions(this.#deps, input)
+  }
+
+  /**
+   * Operator context only: callers with shell access (Ace commands). No actor, no `authorize`;
+   * never expose these methods to an HTTP request.
+   */
+  get operator() {
+    return {
+      /**
+       * Approve a person from the operator console.
+       *
+       * @example
+       * ```ts
+       * await admission.operator.approve({ email: 'sam@example.test' })
+       * ```
+       * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
+       */
+      approve: (input: { email: string }): Promise<AdmissionRecord> =>
+        applyOperatorDecision(this.#deps, input, 'approve'),
+      /**
+       * Revoke admission from the operator console.
+       *
+       * @example
+       * ```ts
+       * await admission.operator.revoke({ email: 'sam@example.test' })
+       * ```
+       * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
+       */
+      revoke: (input: { email: string }): Promise<AdmissionRecord> =>
+        applyOperatorDecision(this.#deps, input, 'revoke'),
+      /**
+       * Record operator-provided invitation evidence.
+       *
+       * @example
+       * ```ts
+       * await admission.operator.grantInvitation({ email: 'sam@example.test' })
+       * ```
+       *
+       * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
+       */
+      grantInvitation: (input: { email: string; role?: string }): Promise<AdmissionRecord> =>
+        grantOperatorInvitation(this.#deps, input),
+      /**
+       * Issues an operator invitation and an approval waiting for the account it creates; that
+       * account lands admitted once its invitation evidence is recorded.
+       *
+       * @example
+       * ```ts
+       * await admission.operator.bootstrap({ email: 'sam@example.test', role: 'admin' })
+       * ```
+       *
+       * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
+       */
+      bootstrap: (input: { email: string; role: string }): Promise<OperatorInviteResult> =>
+        bootstrapOperatorInvitation(this.#deps, input),
+      /**
+       * Deletes the waiting approval for `email`; returns whether there was one.
+       *
+       * @example
+       * ```ts
+       * await admission.operator.cancelBootstrap({ email: 'sam@example.test' })
+       * ```
+       */
+      cancelBootstrap: (input: { email: string }): Promise<boolean> =>
+        cancelBootstrap(this.#deps, input.email),
+    }
+  }
+}

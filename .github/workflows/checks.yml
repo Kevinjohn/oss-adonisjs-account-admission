@@ -1,0 +1,51 @@
+name: checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm format:check
+      - run: pnpm build
+      - run: pnpm typecheck
+      - name: SQLite tests and coverage
+        run: pnpm --config.enable-pre-post-scripts=false test
+      - name: Built package exports
+        env:
+          TEST_BUILT_EXPORTS: '1'
+        run: pnpm quick:test --files=package_exports.spec.ts
+      - name: PostgreSQL 16 tests
+        shell: bash
+        run: |
+          export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          fixture=$(mktemp -d "$RUNNER_TEMP/admission-pg.XXXXXX")
+          cleanup() {
+            if test -f "$fixture/data/postmaster.pid"; then
+              pg_ctl -D "$fixture/data" -w -m fast stop
+            fi
+            rm -r -- "$fixture"
+          }
+          trap cleanup EXIT
+          initdb -D "$fixture/data" -U account_kit -A trust --no-locale -E UTF8
+          pg_ctl -D "$fixture/data" -l "$fixture/pg.log" -o "-h '' -k $fixture" -w start
+          createdb -h "$fixture" -U account_kit package_test
+          DB_CLIENT=pg DB_HOST="$fixture" DB_PORT=5432 DB_USER=account_kit DB_PASSWORD='' DB_DATABASE=package_test TZ=America/New_York pnpm quick:test
