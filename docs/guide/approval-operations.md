@@ -19,11 +19,13 @@ error for a missing target. Self-decisions are forbidden.
 
 ### Migrate a decision policy
 
-Replace the old `subject` argument with the requested `userId`. For example, change
-`mayDecide(actor.id, subject.id)` to `mayDecide(actor.id, userId)`. If your policy needs target
-details, first check the actor's decision authority, then read the details with the supplied
-`trx`. Keep the denial outcome independent of target existence for callers without decision
-authority. Use the supplied transaction for reads in both policy callbacks.
+The second argument is the `userId` supplied by the application. Validate it at the route
+boundary according to the host's ID type before passing it to a decision method. For example,
+validate a numeric route parameter as an integer so a policy comparing IDs with `===` sees `42`
+when the URL contains `"42"`. Policies that need a canonical ID or other target details must
+first check the actor's decision authority, then load the account with the supplied `trx`.
+Keep the denial outcome independent of target existence for callers without decision authority.
+Use the supplied transaction for reads in both policy callbacks.
 
 ### Revalidate a route credential
 

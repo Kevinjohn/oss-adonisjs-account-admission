@@ -44,7 +44,11 @@ export interface AdmissionDecision {
  * ```
  */
 export interface AdmissionAuthorizeCallbacks {
-  /** Whether `actor` may decide admission for the requested ID, before its account is loaded. */
+  /**
+   * Whether `actor` may decide admission for the requested ID, before its account is loaded.
+   * The application supplies this ID. Validate its type at the route boundary before comparing it
+   * with stored IDs in a policy.
+   */
   decide(actor: AccountUser, userId: UserId, context?: AuthorizationContext): Promise<boolean>
   /** Whether `actor` may list records. Use `context.trx` for reads while the actor is locked. */
   list(actor: AccountUser, context?: AuthorizationContext): Promise<boolean>

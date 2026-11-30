@@ -262,6 +262,91 @@ test.group('admission decisions', (group) => {
     assert.equal(await status(person), 'revoked')
   })
 
+  test('a decision keeps the actor and subject it locked at entry', async ({ assert }) => {
+    const actor = await owner()
+    const otherActor = await owner('other-owner@example.test')
+    const subject = await insertUser(kit, { email: 'subject@example.test' })
+    const otherSubject = await insertUser(kit, { email: 'other-subject@example.test' })
+    const events: AdmissionNotification[] = []
+    const { admission } = await makeAdmission(kit, {
+      approval: {
+        required: true,
+        authorize: {
+          ...allowDecisions,
+          async decide(decider, userId) {
+            assert.equal(decider.id, actor.id)
+            assert.equal(userId, subject.id)
+            return true
+          },
+        },
+      },
+      onEvent: async (event) => void events.push(event),
+    })
+    const entered = Promise.withResolvers<void>()
+    const resume = Promise.withResolvers<void>()
+    const input = {
+      actorId: actor.id,
+      userId: subject.id,
+      async current() {
+        entered.resolve()
+        await resume.promise
+        return actor.id
+      },
+    }
+    const result = admission.approve(input)
+    await entered.promise
+    input.actorId = otherActor.id
+    input.userId = otherSubject.id
+    resume.resolve()
+
+    const record = await result
+    assert.equal(record.userId, subject.id)
+    assert.equal(record.approval?.actorId, actor.id)
+    assert.isNull(await status(otherSubject))
+    assert.include(events[0], { actorId: actor.id, userId: subject.id })
+  })
+
+  test('listing keeps the actor and status filter it captured at entry', async ({ assert }) => {
+    const actor = await owner()
+    const otherActor = await owner('other-owner@example.test')
+    const subject = await owner('approved-subject@example.test')
+    const revoked = await insertUser(kit, { email: 'revoked-subject@example.test' })
+    await writeAdmissionRow(kit, revoked.id, { approval: 'revoked' })
+    const { admission } = await makeAdmission(kit, {
+      approval: {
+        required: true,
+        authorize: {
+          ...allowDecisions,
+          async list(decider) {
+            assert.equal(decider.id, actor.id)
+            return true
+          },
+        },
+      },
+    })
+    const entered = Promise.withResolvers<void>()
+    const resume = Promise.withResolvers<void>()
+    const input = {
+      actorId: actor.id,
+      status: 'approved' as 'approved' | 'revoked',
+      async current() {
+        entered.resolve()
+        await resume.promise
+        return actor.id
+      },
+    }
+    const result = admission.list(input)
+    await entered.promise
+    input.actorId = otherActor.id
+    input.status = 'revoked'
+    resume.resolve()
+
+    const page = await result
+    const listed = page.items.map(({ userId }) => userId)
+    assert.include(listed, subject.id)
+    assert.notInclude(listed, revoked.id)
+  })
+
   test('reports unknown actors and subjects, and a disabled approval requirement', async ({
     assert,
   }) => {

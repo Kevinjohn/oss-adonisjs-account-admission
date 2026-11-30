@@ -72,7 +72,7 @@ export async function applyTransition(
  */
 export async function decideAdmission(
   deps: AdmissionDependencies,
-  input: AdmissionActorInput & { userId: UserId },
+  { actorId, userId, current }: AdmissionActorInput & { userId: UserId },
   transition: AdmissionTransition
 ): Promise<AdmissionRecord> {
   const { authorize } = requireApproval(deps.config)
@@ -84,13 +84,11 @@ export async function decideAdmission(
       new TransactionManager(deps.db).run(async (trx) => {
         // Writing approval_actor_id takes a foreign-key lock on the actor's row, so two approvers
         // deciding on each other would deadlock if each locked only its subject. Lock both in id order.
-        for (const id of [input.actorId, input.userId].sort((a, b) =>
-          String(a) < String(b) ? -1 : 1
-        ))
+        for (const id of [actorId, userId].sort((a, b) => (String(a) < String(b) ? -1 : 1)))
           await users.lock(trx, id)
-        await verifyActorCredential(input, trx)
-        const actor = await requireDecidingActor(deps, input, authorize, trx)
-        const subject = await users.findById(input.userId, trx)
+        await verifyActorCredential(actorId, current, trx)
+        const actor = await requireDecidingActor(deps, { actorId, userId }, authorize, trx)
+        const subject = await users.findById(userId, trx)
         if (!subject) throw new InvalidArgumentsException('User not found')
         if (String(actor.id) === String(subject.id)) throw new E_ADMISSION_FORBIDDEN()
         return capture(trx, await applyTransition(trx, subject, transition, actor.id))
@@ -98,7 +96,7 @@ export async function decideAdmission(
     (record) => ({
       type: `admission.${approvalStatusByTransition[transition]}`,
       userId: record.userId,
-      actorId: input.actorId,
+      actorId,
       operationId,
     })
   )
