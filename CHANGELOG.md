@@ -15,3 +15,6 @@
 - Add a commented `guard` example to `stubs/config/admission.stub` for `middleware.admission()`.
 - Add `test:built-exports` and `test:consumer` package scripts, release and compatibility workflows,
   and repository community files.
+- Add scoped `fakeAdmission` test fakes via `@kevinjohn/adonisjs-account-admission/testing` with
+  `using` / `restore()` support across the default service export, container bindings, and
+  admission middleware.

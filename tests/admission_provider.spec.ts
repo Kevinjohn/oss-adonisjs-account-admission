@@ -3,6 +3,7 @@ import { AccountKit, defineConfig as defineKitConfig } from '@kevinjohn/adonisjs
 import { test } from '@japa/runner'
 import { defineConfig } from '../src/config.ts'
 import { AccountAdmission } from '../src/service.ts'
+import { fakeAdmission } from '../src/testing/main.ts'
 import { allowDecisions } from './helpers/admission.ts'
 import { useAdmissionApp } from './helpers/admission_schema.ts'
 import { bootTestApp } from './helpers/app.ts'
@@ -64,6 +65,16 @@ test.group('admission provider', (group) => {
     await first.approve({ actorId: actor.id, userId: user.id })
     await first.list({ actorId: actor.id })
     assert.deepEqual(decisions, [1, 2])
+
+    assert.isTrue(await singleton.default.isAdmitted(user.id))
+    {
+      using fake = await fakeAdmission(kit.app, { isAdmitted: async () => false })
+      assert.isFunction(fake.restore)
+      assert.isFalse(await singleton.default.isAdmitted(user.id))
+      assert.isFalse(await first.isAdmitted(user.id))
+      assert.isNotNull(await singleton.default.record(user.id))
+    }
+    assert.isTrue(await singleton.default.isAdmitted(user.id))
   })
 
   test('refuses a missing or unwrapped config', async ({ assert }) => {
