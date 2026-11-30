@@ -1,0 +1,28 @@
+# Account Admission user stories
+
+This catalogue covers 20 package actions at source baseline `69e5b32`. It carries forward the story IDs and paths from the Account Kit extraction where they match, and adds entries for separately reachable actions.
+
+| Story                                                                 | Action                                     | Status                        |
+| --------------------------------------------------------------------- | ------------------------------------------ | ----------------------------- |
+| [US-ACCOUNT-24](US-ACCOUNT-24-request-admission.md)                   | Request admission                          | Current                       |
+| [US-ACCOUNT-25](US-ACCOUNT-25-gate-application-route.md)              | Gate an application route                  | Current                       |
+| [US-ACCOUNT-26](US-ACCOUNT-26-decide-admission.md)                    | Approve an account                         | Current                       |
+| [US-ACCOUNT-27](US-ACCOUNT-27-revoke-admission.md)                    | Revoke approval                            | Current                       |
+| [US-ACCOUNT-28](US-ACCOUNT-28-install-admission.md)                   | Install Account Admission                  | Operator                      |
+| [US-ACCOUNT-45](US-ACCOUNT-45-list-admission-records.md)              | List admission records                     | Current                       |
+| [US-ACCOUNT-46](US-ACCOUNT-46-bootstrap-first-administrator.md)       | Bootstrap an invitation with approval      | Operator                      |
+| [US-ACCOUNT-47](US-ACCOUNT-47-cancel-admission-bootstrap.md)          | Cancel a waiting bootstrap approval        | Operator                      |
+| [US-ACCOUNT-48](US-ACCOUNT-48-grant-admission-invitation-evidence.md) | Grant invitation evidence                  | Operator                      |
+| [US-ACCOUNT-49](US-ACCOUNT-49-approve-admission-as-operator.md)       | Approve an account from the shell          | Operator                      |
+| [US-ACCOUNT-50](US-ACCOUNT-50-revoke-admission-as-operator.md)        | Revoke approval from the shell             | Operator                      |
+| [US-ACCOUNT-51](US-ACCOUNT-51-configure-admission-hooks.md)           | Record invitation evidence at acceptance   | Current                       |
+| [US-ACCOUNT-56](US-ACCOUNT-56-read-current-admission-status.md)       | Read my admission status                   | Current                       |
+| [US-ACCOUNT-57](US-ACCOUNT-57-check-admission-record.md)              | Read an admission record                   | Current                       |
+| [US-ACCOUNT-58](US-ACCOUNT-58-check-domain-eligibility.md)            | Check email-domain eligibility             | Current                       |
+| [US-ACCOUNT-72](US-ACCOUNT-72-reject-admission.md)                    | Reject an approval request                 | Current                       |
+| [US-ACCOUNT-73](US-ACCOUNT-73-remove-admission-state-on-deletion.md)  | Remove admission state on account deletion | Current                       |
+| [US-ACCOUNT-74](US-ACCOUNT-74-configure-admission-rules.md)           | Configure admission rules                  | Current                       |
+| [US-ACCOUNT-75](US-ACCOUNT-75-check-account-admission.md)             | Check whether an account is admitted       | Current                       |
+| [US-ACCOUNT-76](US-ACCOUNT-76-fake-admission-operation.md)            | Fake an admission operation in a test      | Current for application tests |
+
+[Coverage](COVERAGE.md) · [Reference](REFERENCE.md) · [Gaps](GAPS.md) · [Template](TEMPLATE.md)
