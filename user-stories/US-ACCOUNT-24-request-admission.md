@@ -1,0 +1,39 @@
+# US-ACCOUNT-24 — Request admission
+
+As a signed-in account holder, I want to request an approval review so that an approver can find my request.
+
+**Status:** Current
+**Access:** Approval enabled, with a valid credential and an active account.
+**Entry:** Call `admission.request(input)` with credential context derived by the host.
+**Documentation:** [Account Admission guide](../README.md#operate-the-approval-queue)
+**Source:** [`src/service.ts`](../src/service.ts), [`src/events.ts`](../src/events.ts), [`src/store.ts`](../src/store.ts)
+
+## Acceptance criteria
+
+- Records the first request timestamp and returns the record. Repeats preserve that timestamp. The first request emits `admission.requested` only while undecided. A failed observer can surface `E_ADMISSION_POST_COMMIT` after the request is saved.
+
+See [shared inputs, transitions and error boundaries](REFERENCE.md#approval-transitions-and-observers).
+
+## User flow
+
+```mermaid
+flowchart TD
+  A["Submit a request"] --> B["Check that the account can request review"]
+  B --> C["See the saved request or a refusal"]
+  B -->|Refused| X["Handle the refusal without assuming success"]
+```
+
+## Code flow
+
+```mermaid
+flowchart TD
+  A["AccountAdmission.request"] --> B["requireApproval and kit.authentication.withCurrent"]
+  B --> C["Check active account and load user"]
+  C --> D["Stamp requested_at only on first request"]
+  D --> E["Commit and withAdmissionEvent emits only on first undecided request"]
+  B -->|Credential refused| X["Return credential failure before writing"]
+  C -->|Inactive| Y["Throw E_ACCOUNT_KIT_UNVERIFIED_EMAIL"]
+  E -->|Observer fails| Z["Surface E_ADMISSION_POST_COMMIT; saved request remains"]
+```
+
+**Code references:** [`src/service.ts`](../src/service.ts), [`src/events.ts`](../src/events.ts), [`src/store.ts`](../src/store.ts)
