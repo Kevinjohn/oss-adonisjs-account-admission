@@ -27,9 +27,9 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-  A["AccountAdmission.revoke"] --> B["decideAdmission locks and loads actor and subject"]
-  B --> C["Check actor and authorize.decide"]
-  C --> D["applyTransition writes revoked"]
+  A["AccountAdmission.revoke"] --> B["decideAdmission locks actor and subject"]
+  B --> C["Check the actor and call authorize.decide with the subject ID"]
+  C --> D["Load subject and apply revoked transition"]
   D --> E["Commit and deliver admission.revoked"]
   C -->|Refused| X["Reject before updating approval"]
   D -->|Invalid transition| Y["Throw E_ADMISSION_CONFLICT"]

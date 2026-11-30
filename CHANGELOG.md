@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Authorize approval decisions before loading the target account. For denied actors, approve, reject
+  and revoke return the same refusal for any target. **Configuration change:** update
+  `approval.authorize.decide(actor, userId, { trx })` callbacks to accept the requested user ID
+  in place of the loaded subject account.
+- Allow application code to pass a `current` credential verifier to approve, reject, revoke and list.
+  The verifier runs in the operation's transaction and must return the actor's user ID.
+
 ## 0.2.0 - 2026-11-30
 
 - Bump `@kevinjohn/adonisjs-account-kit` compatibility to `0.12.0`.

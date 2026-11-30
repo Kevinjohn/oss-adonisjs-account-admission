@@ -7,9 +7,11 @@ import {
 } from '@kevinjohn/adonisjs-account-kit/transaction'
 import type { Trx, UserId } from '@kevinjohn/adonisjs-account-kit/types'
 import { DateTime } from 'luxon'
+import { verifyActorCredential } from './actor_credential.ts'
 import { evaluateAdmission, requireApproval } from './domain.ts'
 import { E_ADMISSION_FORBIDDEN } from './errors.ts'
 import type {
+  AdmissionActorInput,
   AdmissionApprovalStatus,
   AdmissionDependencies,
   AdmissionPage,
@@ -102,26 +104,37 @@ const statuses: readonly AdmissionApprovalStatus[] = ['pending', 'approved', 're
  * people who asked and have no decision; omit `status` for every record.
  *
  * @throws {InvalidArgumentsException} If approval is disabled, a filter is invalid, or the actor is unknown.
- * @throws {E_ADMISSION_FORBIDDEN} If the actor is not admitted or `authorize.list` denies access.
+ * @throws {E_ADMISSION_FORBIDDEN} If the credential fails, the actor is not admitted or `authorize.list` denies access.
  * @throws {AggregateError} If transaction work and cleanup both fail before commit.
  * @throws {E_ACCOUNT_KIT_POST_COMMIT} If transaction cleanup fails after commit.
- * @throws Propagates other errors from the transaction or `authorize.list`.
+ * @throws Propagates other errors from the transaction or application callbacks.
  */
 export async function paginateAdmissions(
   deps: AdmissionDependencies,
-  input: { actorId: UserId; status?: AdmissionApprovalStatus; cursor?: string; limit?: number }
+  {
+    actorId,
+    current,
+    cursor,
+    status,
+    limit: requestedLimit,
+  }: AdmissionActorInput & {
+    status?: AdmissionApprovalStatus
+    cursor?: string
+    limit?: number
+  }
 ): Promise<AdmissionPage> {
   const { authorize } = requireApproval(deps.config)
-  const limit = input.limit ?? 25
+  const limit = requestedLimit ?? 25
   if (!Number.isInteger(limit) || limit < 1 || limit > 100)
     throw new InvalidArgumentsException('Invalid admission page limit')
-  if (input.status !== undefined && !statuses.includes(input.status))
+  if (status !== undefined && !statuses.includes(status))
     throw new InvalidArgumentsException('Invalid admission status')
-  const position = input.cursor === undefined ? null : decodeKeysetCursor(input.cursor)
+  const position = cursor === undefined ? null : decodeKeysetCursor(cursor)
   const { users } = deps.kit
   return new TransactionManager(deps.db).run(async (trx) => {
-    await users.lock(trx, input.actorId)
-    const actor = await users.findById(input.actorId, trx)
+    await users.lock(trx, actorId)
+    await verifyActorCredential(actorId, current, trx)
+    const actor = await users.findById(actorId, trx)
     if (!actor) throw new InvalidArgumentsException('Unknown actor')
     const actorRow = await readAdmissionRow(trx, actor.id)
     if (!evaluateAdmission(deps.config, actor, actorRow).admitted) throw new E_ADMISSION_FORBIDDEN()
@@ -133,8 +146,8 @@ export async function paginateAdmissions(
       .orderBy('created_at', 'asc')
       .orderBy('id', 'asc')
       .limit(limit + 1)
-    if (input.status === 'pending') query.whereNotNull('requested_at').whereNull('approval_status')
-    else if (input.status) query.where('approval_status', input.status)
+    if (status === 'pending') query.whereNotNull('requested_at').whereNull('approval_status')
+    else if (status) query.where('approval_status', status)
     if (position) {
       // The cursor carries ISO 8601 UTC; compare in the form this engine stores.
       const createdAt = sqlTimestamp(trx, DateTime.fromISO(position.createdAt, { zone: 'utc' }))

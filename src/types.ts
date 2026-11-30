@@ -6,6 +6,7 @@ import type {
   AccountUser,
   AuthorizationContext,
   CurrentAccountInput,
+  Trx,
   UserId,
 } from '@kevinjohn/adonisjs-account-kit/types'
 import type { AccountAdmission } from './service.ts'
@@ -31,12 +32,48 @@ export interface AdmissionDecision {
   }
 }
 
-/** Your rules for admission decisions. Each callback must return exactly `true` to allow. */
+/**
+ * Your rules for admission decisions. Each callback must return exactly `true` to allow.
+ *
+ * @example
+ * ```ts
+ * const authorize: AdmissionAuthorizeCallbacks = {
+ *   decide: async (actor, userId, context) => policies.mayDecide(actor.id, userId, context?.trx),
+ *   list: async (actor, context) => policies.mayList(actor.id, context?.trx),
+ * }
+ * ```
+ */
 export interface AdmissionAuthorizeCallbacks {
-  /** Whether `actor` may approve, reject or revoke `subject`. */
-  decide(actor: AccountUser, subject: AccountUser, context?: AuthorizationContext): Promise<boolean>
+  /**
+   * Whether `actor` may decide admission for the requested ID, before its account is loaded.
+   * The application supplies this ID. Validate its type at the route boundary before comparing it
+   * with stored IDs in a policy.
+   */
+  decide(actor: AccountUser, userId: UserId, context?: AuthorizationContext): Promise<boolean>
   /** Whether `actor` may list records. Use `context.trx` for reads while the actor is locked. */
   list(actor: AccountUser, context?: AuthorizationContext): Promise<boolean>
+}
+
+/**
+ * The host-derived actor and an optional verifier for their current credential.
+ *
+ * @example
+ * ```ts
+ * const actor: AdmissionActorInput = {
+ *   actorId: authenticatedUser.id,
+ *   current: ({ trx }) => credentialStore.verifyAndLock(authenticatedCredential, trx),
+ * }
+ * await admission.list(actor)
+ * ```
+ */
+export interface AdmissionActorInput {
+  actorId: UserId
+  /**
+   * Return the live credential's user ID, or null if invalid. Use the supplied transaction for
+   * reads and hold the credential lock until commit when there is a separate credential row.
+   * The operation may retry this callback.
+   */
+  current?: (context: { actorId: UserId; trx: Trx }) => Promise<UserId | null>
 }
 
 /** Restricts admission to confirmed addresses on these domains. */
