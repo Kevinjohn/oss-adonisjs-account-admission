@@ -6,16 +6,51 @@ A signed-in active account can ask for review with `admission.request(input)`. T
 the first request timestamp. An initial undecided request emits `admission.requested` after commit.
 Repeated requests keep the original timestamp.
 
-Use `admission.list({ actorId, status, cursor, limit })` from an owner or approver route with a
-host-derived actor ID. The package checks the actor's admission and calls
+Use `admission.list({ actorId, status, cursor, limit })` from an owner or approver route. Derive
+`actorId` from the host's authenticated context. The package checks the actor's admission and calls
 `authorize.list(actor, { trx })`. `status: 'pending'` lists requested accounts with no decision.
 Omit `status` for records of all states. `limit` defaults to 25 and accepts 1–100. Pass
 `nextCursor` back unchanged for the next page. A null cursor ends pagination.
 
 Call `approve`, `reject` or `revoke` with `{ actorId, userId }`. The service checks the actor and
-calls `authorize.decide(actor, subject, { trx })` before the write. Read through the supplied
-transaction in both policy callbacks. Revoking approval affects later admission checks and
-preserves the account's existing credentials.
+calls `authorize.decide(actor, userId, { trx })` before loading the target account. A denied actor
+gets `E_ADMISSION_FORBIDDEN` for any target. An allowed actor gets the existing `User not found`
+error for a missing target. Self-decisions are forbidden.
+
+### Migrate a decision policy
+
+Replace the old `subject` argument with the requested `userId`. For example, change
+`mayDecide(actor.id, subject.id)` to `mayDecide(actor.id, userId)`. If your policy needs target
+details, first check the actor's decision authority, then read the details with the supplied
+`trx`. Keep the denial outcome independent of target existence for callers without decision
+authority. Use the supplied transaction for reads in both policy callbacks.
+
+### Revalidate a route credential
+
+Pass `current` to check the credential again before an approval decision or a queue read. The
+callback receives the operation's `trx` after Admission acquires its account locks. Return the
+live credential's user ID, or `null` if it is invalid. The operation refuses a mismatched user ID.
+
+```ts
+const actor = {
+  actorId: authenticatedUser.id,
+  current: ({ trx }) => credentialStore.verifyAndLock(authenticatedCredential, trx),
+} satisfies AdmissionActorInput
+
+await admission.list({ ...actor, status: 'pending' })
+await admission.approve({ ...actor, userId })
+```
+
+Import `AdmissionActorInput` from `@kevinjohn/adonisjs-account-admission/types`. The host supplies
+`credentialStore.verifyAndLock` and the credential derived from its guard. The verifier must read
+live credential state through `trx` and lock a separate credential row when one exists. Keep
+verification safe to repeat, since the transaction may retry. Account Kit 0.12.0's
+`authentication.current` and `authentication.withCurrent` each open their own transaction.
+Use a verifier that accepts the supplied `trx`. Trusted server-side callers may omit `current`.
+
+### Transitions
+
+Revoking approval affects later admission checks and preserves the account's existing credentials.
 
 | Action  | Allowed starting state       | Result   |
 | ------- | ---------------------------- | -------- |

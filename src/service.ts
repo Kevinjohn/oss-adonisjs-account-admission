@@ -37,6 +37,7 @@ import {
   upsertAdmissionRow,
 } from './store.ts'
 import type {
+  AdmissionActorInput,
   AdmissionApprovalStatus,
   AdmissionDecision,
   AdmissionDependencies,
@@ -223,16 +224,17 @@ export class AccountAdmission {
   }
 
   /**
-   * Approves `userId`. The actor must be admitted, not the subject, and allowed by `decide`.
+   * Approves `userId` after authorizing the admitted actor. Supply `current` to revalidate the
+   * actor's credential under the account locks. The actor cannot decide their own admission.
    *
    * @example
    * ```ts
-   * await admission.approve({ actorId, userId })
+   * await admission.approve({ actorId, userId, current: verifyCredential })
    * ```
    *
    * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
    */
-  approve(input: { actorId: UserId; userId: UserId }): Promise<AdmissionRecord> {
+  approve(input: AdmissionActorInput & { userId: UserId }): Promise<AdmissionRecord> {
     return decideAdmission(this.#deps, input, 'approve')
   }
 
@@ -241,45 +243,48 @@ export class AccountAdmission {
    *
    * @example
    * ```ts
-   * await admission.reject({ actorId, userId })
+   * await admission.reject({ actorId, userId, current: verifyCredential })
    * ```
    *
    * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
    */
-  reject(input: { actorId: UserId; userId: UserId }): Promise<AdmissionRecord> {
+  reject(input: AdmissionActorInput & { userId: UserId }): Promise<AdmissionRecord> {
     return decideAdmission(this.#deps, input, 'reject')
   }
 
   /**
-   * Revokes an approved `userId`. Sessions stay; the next gated request is refused.
+   * Revokes an approved `userId` with the same actor rules as `approve`.
+   * Sessions stay. The next gated request is refused.
    *
    * @example
    * ```ts
-   * await admission.revoke({ actorId, userId })
+   * await admission.revoke({ actorId, userId, current: verifyCredential })
    * ```
    *
    * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
    */
-  revoke(input: { actorId: UserId; userId: UserId }): Promise<AdmissionRecord> {
+  revoke(input: AdmissionActorInput & { userId: UserId }): Promise<AdmissionRecord> {
     return decideAdmission(this.#deps, input, 'revoke')
   }
 
   /**
    * Admission records a page at a time, after `authorize.list` allows the locked actor.
+   * Supply `current` to revalidate the actor's credential under the account lock.
    *
    * @example
    * ```ts
-   * const page = await admission.list({ actorId, status: 'pending', limit: 20 })
+   * const page = await admission.list({ actorId, current: verifyCredential, status: 'pending', limit: 20 })
    * ```
    *
    * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
    */
-  list(input: {
-    actorId: UserId
-    status?: AdmissionApprovalStatus
-    cursor?: string
-    limit?: number
-  }): Promise<AdmissionPage> {
+  list(
+    input: AdmissionActorInput & {
+      status?: AdmissionApprovalStatus
+      cursor?: string
+      limit?: number
+    }
+  ): Promise<AdmissionPage> {
     return paginateAdmissions(this.#deps, input)
   }
 

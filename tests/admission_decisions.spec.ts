@@ -5,18 +5,20 @@ import {
   E_ADMISSION_FORBIDDEN,
   E_ADMISSION_POST_COMMIT,
 } from '../src/errors.ts'
-import type { AdmissionNotification } from '../src/types.ts'
+import type { AdmissionActorInput, AdmissionNotification } from '../src/types.ts'
 import { createHash } from 'node:crypto'
-import type { AccountUser } from '@kevinjohn/adonisjs-account-kit/types'
+import type { AccountUser, Trx, UserId } from '@kevinjohn/adonisjs-account-kit/types'
+import { accessTokenDefaults } from './helpers/access_tokens.ts'
 import { useAdmissionApp } from './helpers/admission_schema.ts'
 import { allowDecisions, makeAdmission, writeAdmissionRow } from './helpers/admission.ts'
 import { issueEmailChange } from './helpers/credentials.ts'
 import { locksRows } from './helpers/dialect.ts'
-import { insertUser, makeNotify, tokenFrom } from './helpers/fakes.ts'
+import { insertUser, makeNotify, makeUsersAdapter, tokenFrom } from './helpers/fakes.ts'
 import { startWithBackendId, waitForDatabaseLockWait } from './helpers/lock_coordination.ts'
 import { clientChallenge, provider } from './helpers/social_identity.ts'
 
 const approvalOnly = { approval: { required: true as const, authorize: allowDecisions } }
+const transitions = ['approve', 'reject', 'revoke'] as const
 
 test.group('admission decisions', (group) => {
   const kit = useAdmissionApp(group)
@@ -119,8 +121,8 @@ test.group('admission decisions', (group) => {
       approval: {
         required: true,
         authorize: {
-          decide: async (decider, decided, context) => {
-            seen.push([decider.id, decided.id, Boolean(context?.trx)])
+          decide: async (decider, userId, context) => {
+            seen.push([decider.id, userId, Boolean(context?.trx)])
             return 'yes' as never
           },
           list: async () => true,
@@ -133,6 +135,131 @@ test.group('admission decisions', (group) => {
     )
     assert.deepEqual(seen, [[actor.id, subject.id, true]])
     assert.isNull(await status(subject))
+  })
+
+  test('checks decision authority before loading a subject for every transition', async ({
+    assert,
+  }) => {
+    const actor = await owner()
+    const pending = await insertUser(kit, { email: 'pending@example.test' })
+    const subject = await insertUser(kit, { email: 'subject@example.test' })
+    const missingId = 999_999
+    const users = makeUsersAdapter(kit.db, kit.hash)
+    const lookups: UserId[] = []
+    let allowed = false
+    const { admission } = await makeAdmission(
+      kit,
+      {
+        approval: {
+          required: true,
+          authorize: { ...allowDecisions, decide: async () => allowed },
+        },
+      },
+      {
+        users: {
+          ...users,
+          findById: (id, trx) => {
+            lookups.push(id)
+            return users.findById(id, trx)
+          },
+        },
+      }
+    )
+
+    for (const transition of transitions) {
+      for (const actorId of [actor.id, pending.id]) {
+        lookups.length = 0
+        for (const userId of [subject.id, missingId]) {
+          const error = await admission[transition]({ actorId, userId }).catch((caught) => caught)
+          assert.instanceOf(error, E_ADMISSION_FORBIDDEN)
+          assert.include(error, {
+            status: 403,
+            code: 'E_ADMISSION_FORBIDDEN',
+            message: 'Access denied',
+          })
+        }
+        assert.deepEqual(lookups, [actorId, actorId])
+      }
+    }
+
+    allowed = true
+    for (const transition of transitions) {
+      await assert.rejects(
+        () => admission[transition]({ actorId: actor.id, userId: missingId }),
+        'User not found'
+      )
+      await assert.rejects(
+        () => admission[transition]({ actorId: actor.id, userId: String(actor.id) }),
+        E_ADMISSION_FORBIDDEN
+      )
+    }
+  })
+
+  test('revalidates the live credential in the decision and listing transactions', async ({
+    assert,
+  }) => {
+    const actor = await owner()
+    const person = await insertUser(kit, { email: 'subject@example.test' })
+    const other = await owner('other@example.test')
+    await writeAdmissionRow(kit, person.id, { requested: true })
+    let credentialTransaction: Trx | undefined
+    let authorizations = 0
+    const { admission } = await makeAdmission(kit, {
+      approval: {
+        required: true,
+        authorize: {
+          decide: async (_actor, _userId, context) => {
+            authorizations++
+            assert.strictEqual(context?.trx, credentialTransaction)
+            return true
+          },
+          list: async (_actor, context) => {
+            authorizations++
+            assert.strictEqual(context?.trx, credentialTransaction)
+            return true
+          },
+        },
+      },
+    })
+    await kit.db.table('auth_access_tokens').multiInsert([
+      { ...accessTokenDefaults, hash: 'actor-token', tokenable_id: actor.id },
+      { ...accessTokenDefaults, hash: 'other-token', tokenable_id: other.id },
+    ])
+    let token = 'actor-token'
+    const current: AdmissionActorInput['current'] = async ({ actorId, trx }) => {
+      assert.equal(actorId, actor.id)
+      assert.isTrue(trx.isTransaction)
+      credentialTransaction = trx
+      const query = trx.from('auth_access_tokens').where('hash', token)
+      if (locksRows) query.forUpdate()
+      const row = await query.first()
+      return row?.tokenable_id ?? null
+    }
+    const list = () => admission.list({ actorId: actor.id, current, status: 'pending' })
+    const page = await list()
+    assert.deepEqual(
+      page.items.map(({ userId }) => userId),
+      [person.id]
+    )
+    const input = { actorId: actor.id, current, userId: person.id }
+    const approved = await admission.approve(input)
+    assert.equal(approved.approval?.status, 'approved')
+    const revoked = await admission.revoke(input)
+    assert.equal(revoked.approval?.status, 'revoked')
+
+    token = 'other-token'
+    await assert.rejects(list, E_ADMISSION_FORBIDDEN)
+    for (const transition of transitions)
+      await assert.rejects(() => admission[transition](input), E_ADMISSION_FORBIDDEN)
+
+    token = 'actor-token'
+    await kit.db.from('auth_access_tokens').where('hash', token).delete()
+    await assert.rejects(list, E_ADMISSION_FORBIDDEN)
+    for (const transition of transitions)
+      await assert.rejects(() => admission[transition](input), E_ADMISSION_FORBIDDEN)
+
+    assert.equal(authorizations, 3)
+    assert.equal(await status(person), 'revoked')
   })
 
   test('reports unknown actors and subjects, and a disabled approval requirement', async ({

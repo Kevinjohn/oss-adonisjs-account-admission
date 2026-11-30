@@ -85,6 +85,10 @@ Gate routes with `middleware.admission()` (or `middleware.admission({ active: fa
 confirmed-address check while keeping admission rules). Read status on an ungated route with
 `admission.current(input)` from `@kevinjohn/adonisjs-account-admission/services/main`.
 
+Approval routes can pass a live credential verifier as `current` when listing or deciding.
+Decision policies receive the requested user ID before Admission loads the subject.
+See the [approval route examples and policy migration](docs/guide/approval-operations.md#application-routes).
+
 ## Commands & errors
 
 - **Ace commands**: `admission:approve <email>`, `admission:revoke <email>`,

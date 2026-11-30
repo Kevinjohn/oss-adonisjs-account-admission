@@ -28,7 +28,7 @@ flowchart TD
 ```mermaid
 flowchart TD
   A["AccountAdmission.list"] --> B["paginateAdmissions validates filter limit and cursor"]
-  B --> C["Lock actor then evaluate admission and authorize.list"]
+  B --> C["Lock actor, verify any supplied credential and check admission and authorize.list"]
   C --> D["Query bound rows in creation and id order"]
   D --> E["Return items and nextCursor"]
   B -->|Invalid input| X["Reject before opening the transaction"]
