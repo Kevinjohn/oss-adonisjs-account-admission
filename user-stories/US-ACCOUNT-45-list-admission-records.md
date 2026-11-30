@@ -3,10 +3,10 @@
 As an admitted approver, I want to page through admission records so that I can find accounts awaiting a decision.
 
 **Status:** Current
-**Access:** Approval enabled. Actor must be admitted and `authorize.list` must return `true`.
-**Entry:** Call `admission.list({ actorId, status?, cursor?, limit? })`.
-**Documentation:** [Account Admission guide](../README.md#operate-the-approval-queue)
-**Source:** [`src/service.ts`](../src/service.ts), [`src/store.ts`](../src/store.ts)
+**Access:** Approval enabled. Use a host-derived, admitted actor. `authorize.list` must return `true`.
+**Entry:** Call `admission.list({ actorId, current?, status?, cursor?, limit? })`.
+**Documentation:** [Approval operations](../docs/guide/approval-operations.md#application-routes)
+**Source:** [`src/service.ts`](../src/service.ts), [`src/store.ts`](../src/store.ts), [`src/actor_credential.ts`](../src/actor_credential.ts)
 
 ## Acceptance criteria
 
@@ -14,25 +14,36 @@ As an admitted approver, I want to page through admission records so that I can 
 
 See [shared inputs, transitions and error boundaries](REFERENCE.md#approval-transitions-and-observers).
 
+**Coverage:** [Admission decision and listing tests](../tests/admission_decisions.spec.ts)
+
 ## User flow
 
 ```mermaid
 flowchart TD
-  A["Choose a status and page size"] --> B["Load records"]
-  B --> C["Continue using the returned cursor if present"]
-  B -->|Refused| X["Handle the refusal without assuming success"]
+  A["Choose an optional status and page size"] --> B["Request a page of records"]
+  B --> C["Recheck the credential when configured and verify permission"]
+  B -->|Invalid options| X["Correct the options before retrying"]
+  C -->|Refused| Y["Receive no records"]
+  C -->|Allowed| D["Read the returned page"]
+  D -->|Cursor returned| E["Request the next page using that cursor"]
+  E --> B
+  D -->|No cursor| F["Finish pagination"]
 ```
 
 ## Code flow
 
 ```mermaid
 flowchart TD
-  A["AccountAdmission.list"] --> B["paginateAdmissions validates filter limit and cursor"]
-  B --> C["Lock actor, verify any supplied credential and check admission and authorize.list"]
-  C --> D["Query bound rows in creation and id order"]
-  D --> E["Return items and nextCursor"]
-  B -->|Invalid input| X["Reject before opening the transaction"]
-  C -->|Actor denied| Y["Throw E_ADMISSION_FORBIDDEN; return no records"]
+  A["AccountAdmission.list"] --> B["paginateAdmissions captures inputs, requires approval and validates options"]
+  B -->|Disabled or invalid options| X["Reject before opening the transaction"]
+  B --> C["Lock actor and run verifyActorCredential in the transaction"]
+  C -->|Invalid or mismatched| Y["Throw E_ADMISSION_FORBIDDEN"]
+  C --> D["Load actor and check admission and authorize.list"]
+  D -->|Not admitted or denied| Y
+  D -->|Unknown actor| U["Throw InvalidArgumentsException"]
+  D -->|Allowed| E["Query bound rows in creation and ID order with captured filters"]
+  E --> F["Resolve accounts for the page and skip missing accounts"]
+  F --> G["Return items and nextCursor after the transaction"]
 ```
 
-**Code references:** [`src/service.ts`](../src/service.ts), [`src/store.ts`](../src/store.ts)
+**Code references:** [`src/service.ts`](../src/service.ts), [`src/store.ts`](../src/store.ts), [`src/actor_credential.ts`](../src/actor_credential.ts)
