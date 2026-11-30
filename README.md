@@ -11,10 +11,10 @@ that use Account Kit. The application owns its routes, approval policy and notif
 
 ## Install and configure
 
-Install the [Account Kit 0.11.0 release](https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/tag/v0.11.0) first, then install the [Account Admission 0.1.0 release](https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/tag/v0.1.0) and configure it:
+Install the [Account Kit 0.12.0 release](https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/tag/v0.12.0) first, then install the [Account Admission 0.1.0 release](https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/tag/v0.1.0) and configure it:
 
 ```sh
-pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.11.0/kevinjohn-adonisjs-account-kit-0.11.0.tgz
+pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.12.0/kevinjohn-adonisjs-account-kit-0.12.0.tgz
 pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.1.0/kevinjohn-adonisjs-account-admission-0.1.0.tgz
 node ace configure @kevinjohn/adonisjs-account-admission
 ```
@@ -142,7 +142,7 @@ imports to the companion package. Move callback registration into the `defineCon
 it needs application services. Rename `domain` to `domains` and `onAdmissionNotification` to
 `onEvent`. Update route registration and error handling to the APIs above.
 
-Admission requires Account Kit 0.11.0. Its development dependency uses the published archive and
+Admission requires Account Kit 0.12.0. Its development dependency uses the published archive and
 its peer declaration pins the same version.
 
 ## Supported AdonisJS versions
