@@ -98,6 +98,7 @@ try {
     const errors = await import('@kevinjohn/adonisjs-account-admission/errors')
     const provider = await import('@kevinjohn/adonisjs-account-admission/admission_provider')
     const middleware = await import('@kevinjohn/adonisjs-account-admission/middleware/admission')
+    const testing = await import('@kevinjohn/adonisjs-account-admission/testing')
     const commands = await import('@kevinjohn/adonisjs-account-admission/commands')
 
     assert.equal(typeof root.configure, 'function')
@@ -106,6 +107,7 @@ try {
     assert.equal(typeof root.withInvitationEvidence, 'function')
     assert.equal(typeof root.withAdmissionCleanup, 'function')
     assert.equal(typeof provider.default, 'function')
+    assert.equal(typeof testing.fakeAdmission, 'function')
     assert.deepEqual(Object.keys(types), [])
     assert.ok(root.createAdmissionMiddleware() instanceof middleware.default)
 

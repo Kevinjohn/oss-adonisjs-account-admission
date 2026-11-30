@@ -4,6 +4,7 @@ import { test } from '@japa/runner'
 import { AccountKit, defineConfig as defineKitConfig } from '@kevinjohn/adonisjs-account-kit'
 import type * as Root from '@kevinjohn/adonisjs-account-admission'
 import type { AdmissionCommandName } from '@kevinjohn/adonisjs-account-admission/commands'
+import type * as Testing from '@kevinjohn/adonisjs-account-admission/testing'
 import type * as Types from '@kevinjohn/adonisjs-account-admission/types'
 import { bootTestApp } from './helpers/app.ts'
 import { makeConfig, makeUsersAdapter } from './helpers/fakes.ts'
@@ -18,12 +19,14 @@ if (process.env.TEST_BUILT_EXPORTS === '1')
     const errors = await import('@kevinjohn/adonisjs-account-admission/errors')
     const provider = await import('@kevinjohn/adonisjs-account-admission/admission_provider')
     const middleware = await import('@kevinjohn/adonisjs-account-admission/middleware/admission')
+    const testing = await import('@kevinjohn/adonisjs-account-admission/testing')
     const commands = await import('@kevinjohn/adonisjs-account-admission/commands')
     assert.isFunction(root.configure)
     assert.isFunction(root.defineConfig)
     assert.isFunction(root.createAdmissionMiddleware)
     assert.isFunction(root.withInvitationEvidence)
     assert.isFunction(root.withAdmissionCleanup)
+    assert.isFunction(testing.fakeAdmission)
     assert.deepEqual(Object.keys(types), [])
     assert.instanceOf(root.createAdmissionMiddleware(), middleware.default)
     for (const ErrorClass of [
@@ -38,6 +41,8 @@ if (process.env.TEST_BUILT_EXPORTS === '1')
     expectTypeOf<Root.AdmissionConfig>().toEqualTypeOf<Types.AdmissionConfig>()
     expectTypeOf<Root.AdmissionDecision>().toEqualTypeOf<Types.AdmissionDecision>()
     expectTypeOf<Types.AdmissionCommandName>().toEqualTypeOf<AdmissionCommandName>()
+    expectTypeOf<Testing.AdmissionFake>().toEqualTypeOf<Types.AdmissionFake>()
+    expectTypeOf<Testing.AdmissionOverrides>().toEqualTypeOf<Types.AdmissionOverrides>()
     expectTypeOf<Root.AccountAdmission['record']>().returns.toEqualTypeOf<
       Promise<Types.AdmissionRecord | null>
     >()
@@ -68,6 +73,15 @@ if (process.env.TEST_BUILT_EXPORTS === '1')
       assert.strictEqual(await app.app.container.make('admission'), service)
       assert.strictEqual(singleton.default, service)
       assert.strictEqual(service.kit, await app.app.container.make(AccountKit))
+
+      assert.isTrue(service.eligibleDomain('sam@example.test'))
+      {
+        using fake = await testing.fakeAdmission(app.app, { eligibleDomain: () => false })
+        assert.isFunction(fake.restore)
+        assert.isFalse(service.eligibleDomain('sam@example.test'))
+        assert.isFalse(singleton.default.eligibleDomain('sam@example.test'))
+      }
+      assert.isTrue(service.eligibleDomain('sam@example.test'))
     } finally {
       await app.close()
     }

@@ -27,6 +27,7 @@
     "./admission_provider": "./build/providers/admission_provider.js",
     "./services/main": "./build/services/main.js",
     "./middleware/admission": "./build/src/middleware.js",
+    "./testing": "./build/src/testing/main.js",
     "./commands": {
       "types": "./build/src/types_commands.d.ts",
       "default": "./build/commands/main.js"
@@ -153,6 +154,7 @@
       "./providers/admission_provider.ts",
       "./services/main.ts",
       "./src/middleware.ts",
+      "./src/testing/main.ts",
       "./commands/approve.ts",
       "./commands/revoke.ts",
       "./commands/grant_invitation.ts",

@@ -8,6 +8,7 @@ import type {
   CurrentAccountInput,
   UserId,
 } from '@kevinjohn/adonisjs-account-kit/types'
+import type { AccountAdmission } from './service.ts'
 
 export type { AdmissionCommandName } from './types_commands.ts'
 
@@ -142,3 +143,13 @@ export interface AdmissionPage {
   items: AdmissionRecord[]
   nextCursor: string | null
 }
+
+/** Handle for an active scoped Account Admission test fake. */
+export interface AdmissionFake extends Disposable {
+  /** Restores the configured Account Admission service. Safe to call more than once. */
+  restore(): void
+  [Symbol.dispose](): void
+}
+
+/** Partial Account Admission members replaced while a test fake is active. */
+export type AdmissionOverrides = Partial<AccountAdmission>

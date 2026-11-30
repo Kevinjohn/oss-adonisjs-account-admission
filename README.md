@@ -117,6 +117,23 @@ requirements, `E_ADMISSION_FORBIDDEN` (403) for denied decisions or listing,
 `E_ADMISSION_POST_COMMIT` (500) when handling a change that already committed. Inspect the saved
 state before retrying a committed action.
 
+## Testing
+
+Replace individual `AccountAdmission` members for one test scope with `fakeAdmission` from
+`@kevinjohn/adonisjs-account-admission/testing`. Overrides apply to both the default service
+export and container-resolved callers such as `middleware.admission()`, while unoverridden
+methods continue to call the configured service. The handle restores automatically when the
+`using` block exits or when `restore()` is called:
+
+```ts
+import app from '@adonisjs/core/services/app'
+import { fakeAdmission } from '@kevinjohn/adonisjs-account-admission/testing'
+
+using fake = await fakeAdmission(app, {
+  isAdmitted: async () => false,
+})
+```
+
 ## Move from Account Kit's bundled admission
 
 Keep the existing `account_admissions` table and migration. Replace the old provider with
