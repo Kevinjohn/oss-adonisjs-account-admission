@@ -43,7 +43,8 @@ export function isDomainName(value: unknown): value is string {
  */
 export function extractEmailDomain(email: string): string | null {
   if (!isEmailShaped(email)) return null
-  return email.slice(email.indexOf('@') + 1)
+  const normalized = normalizeEmail(email)
+  return normalized.slice(normalized.indexOf('@') + 1)
 }
 
 /** Whether `domain` equals an allowed entry or, with `includeSubdomains`, is under one. */

@@ -1,0 +1,116 @@
+name: compat
+
+on:
+  schedule:
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
+  workflow_call:
+  pull_request:
+    paths:
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'index.ts'
+      - 'configure.ts'
+      - 'src/**'
+      - 'services/**'
+      - 'providers/**'
+      - 'stubs/**'
+      - 'commands/**'
+      - 'bin/test_consumer.ts'
+      - '.github/workflows/compat.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compat-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  min-peers:
+    if: ${{ github.event_name == 'workflow_dispatch' || !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: package_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DB_CLIENT: pg
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_DATABASE: package_test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install minimum peers
+        run: |
+          PEERS=$(node -e '
+            const p=require("./package.json"); const dev=p.devDependencies||{};
+            for (const [n,r] of Object.entries(p.peerDependencies||{})) {
+              if (n==="typescript") continue;                 // compiler peer
+              if (/^(https?:|github:|git\+)/.test(dev[n]||"")) continue; // tarball or git peer
+              process.stdout.write(n+"@"+r.replace(/^[\^~]/,"").split(" ")[0]+" ");
+            }')
+          pnpm add -D $PEERS
+          pnpm list --depth 0 $(echo $PEERS | sed 's/@[^ @]*\( \|$\)/ /g')
+      - run: pnpm quick:test
+      - run: pnpm build
+
+  latest-peers:
+    if: ${{ github.event_name == 'workflow_dispatch' || !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Update peers within declared ranges
+        run: |
+          PEERS=$(node -e '
+            const p=require("./package.json"); const dev=p.devDependencies||{};
+            for (const [n,r] of Object.entries(p.peerDependencies||{})) {
+              if (n==="typescript") continue;
+              if (/^(https?:|github:|git\+)/.test(dev[n]||"")) continue;
+              process.stdout.write(n+" ");
+            }')
+          pnpm update $PEERS
+      - run: pnpm test
+      - run: pnpm build
+
+  consumer:
+    if: ${{ github.event_name == 'workflow_dispatch' || !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Test packed consumer
+        run: pnpm test:consumer

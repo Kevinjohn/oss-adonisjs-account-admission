@@ -1,29 +1,25 @@
 # Account Admission for AdonisJS
 
+[![checks](https://github.com/Kevinjohn/oss-adonisjs-account-admission/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/Kevinjohn/oss-adonisjs-account-admission/actions/workflows/checks.yml)
+[![Node.js 24+](https://img.shields.io/badge/node-%3E%3D24-339933)](package.json)
+[![AdonisJS 7](https://img.shields.io/badge/AdonisJS-7-5a45ff)](https://adonisjs.com)
+
+> Pre-release. Installed from GitHub releases; not on npm.
+
 Account Admission evaluates domain rules, invitation evidence and approval for AdonisJS 7 apps
 that use Account Kit. The application owns its routes, approval policy and notifications.
 
 ## Install and configure
 
-Install the [Account Kit 0.11.0 release](https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/tag/v0.11.0) first.
+Install the [Account Kit 0.11.0 release](https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/tag/v0.11.0) first, then install the [Account Admission 0.1.0 release](https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/tag/v0.1.0) and configure it:
 
 ```sh
 pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.11.0/kevinjohn-adonisjs-account-kit-0.11.0.tgz
-```
-
-Once Account Admission is published, install and configure it with:
-
-```sh
-node ace add @kevinjohn/adonisjs-account-admission --package-manager=pnpm
-```
-
-If you have already installed Admission, configure it directly:
-
-```sh
+pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.1.0/kevinjohn-adonisjs-account-admission-0.1.0.tgz
 node ace configure @kevinjohn/adonisjs-account-admission
 ```
 
-After either setup command, run the migration:
+After configuring, run the migration:
 
 ```sh
 node ace migration:run

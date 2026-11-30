@@ -34,5 +34,5 @@ awk -v h="## $VERSION - " 'index($0, h) == 1 {p=1; next} /^## / {p=0} p' CHANGEL
 printf '\n## Install\n\n```sh\npnpm add https://github.com/%s/releases/download/v%s/%s\n```\n\nSHA-256: `%s`\n' \
   "$GITHUB_REPOSITORY_PATH" "$VERSION" "$(basename "$TARBALL")" "$DIGEST" >> tmp/release/notes.md
 if [ -n "${GITHUB_OUTPUT:-}" ]; then
-  { echo "version=$VERSION"; echo "tarball=$(basename "$TARBALL")"; } >> "$GITHUB_OUTPUT"; fi
+  { echo "version=$VERSION"; echo "tarball=$(basename "$TARBALL")"; echo "sha256=$DIGEST"; } >> "$GITHUB_OUTPUT"; fi
 echo "ready: v$VERSION $TARBALL"
