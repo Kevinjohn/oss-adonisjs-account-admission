@@ -1,0 +1,61 @@
+# Account Admission API, errors and testing
+
+All import paths below are relative to `@kevinjohn/adonisjs-account-admission`.
+
+| Import                             | Public surface                                                                                     |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Package root                       | `defineConfig`, `AccountAdmission`, `createAdmissionMiddleware`, lifecycle hooks and `errors`.     |
+| `/services/main`                   | Default import of the configured service. The provider also binds the class and `admission` alias. |
+| `/middleware/admission`            | Default middleware class for named or application-owned route registration.                        |
+| `/admission_provider`, `/commands` | Provider and Ace loader registrations.                                                             |
+| `/errors`, `/types`                | Named exceptions and public types.                                                                 |
+| `/testing`                         | `fakeAdmission` and the disposable handle and override types.                                      |
+
+## Use the configured service
+
+| Methods                                                                               | Contract                                                                                                                                                                                          |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `current(input)`, `require(input, options?)`                                          | Check the current credential through Account Kit. On success both return the account and admission decision. `require` also enforces active status by default and the configured admission rules. |
+| `eligibleDomain(email)`                                                               | Check domain membership for a proposed address. If the domain rule is omitted, return true. This helper does not establish confirmation or admission.                                             |
+| `record(userId, trx?)`, `isAdmitted(userId, trx?)`                                    | Trusted server-side reads. A missing user gives null or false, respectively. `record` also returns null when no admission row exists.                                                             |
+| `decide(user, trx)`                                                                   | Evaluate the rules for an account the caller has already locked in the supplied transaction.                                                                                                      |
+| `request(input)`, `list(options)`, `approve(input)`, `reject(input)`, `revoke(input)` | [Approval operations](../guide/approval-operations.md).                                                                                                                                           |
+| `operator.*`                                                                          | [Trusted shell operations](../guide/approval-operations.md#trusted-shell).                                                                                                                        |
+
+Use the caller's transaction for reads when they must see uncommitted changes. The lookup helpers
+do not authenticate a request. Application decision and list callbacks receive `context.trx` and
+must return exactly `true` to permit the action. Use that transaction for their database reads.
+Avoid nested Account Kit operations that open another transaction.
+
+## Handle failures
+
+Match package exceptions using `errors` from the root or named imports from `/errors`. The host
+owns HTTP response rendering and what admission information it exposes to each caller.
+
+| Exception                 | Status | Meaning and recovery                                                                                   |
+| ------------------------- | -----: | ------------------------------------------------------------------------------------------------------ |
+| `E_ADMISSION_REQUIRED`    |    403 | An admission rule failed. The exception carries the decision for the current account.                  |
+| `E_ADMISSION_FORBIDDEN`   |    403 | The application actor could not list or decide.                                                        |
+| `E_ADMISSION_CONFLICT`    |    409 | See `reason` for invalid transition, existing evidence, or changed bootstrap approval.                 |
+| `E_ADMISSION_POST_COMMIT` |    500 | The record changed before an observer or other follow-up failed. Inspect stored state before retrying. |
+
+Account Kit can separately reject a wrong credential or an inactive account. `onEvent` receives
+an operation ID and record identifiers after commit. Use it for follow-up work such as
+notifications. An observer failure leaves the committed write in place.
+
+## Replace a service member during a test
+
+```ts
+import app from '@adonisjs/core/services/app'
+import { fakeAdmission } from '@kevinjohn/adonisjs-account-admission/testing'
+
+using fake = await fakeAdmission(app, {
+  isAdmitted: async () => false,
+})
+```
+
+Register the Admission provider first. The default service import, class binding and alias
+share the active overrides. Replace the member the host calls. For example the middleware
+calls `require`, while an unoverridden method uses the original service for its internal calls.
+Read members within the scope. Only one fake can be active in an application. A `using` binding
+restores the real members at scope exit, or call `fake.restore()` to restore them earlier.

@@ -1,0 +1,66 @@
+# Configure rules and protect routes
+
+Account Kit authenticates a request. Account Admission decides whether the authenticated account
+meets the application's entrance requirements. The application owns routes, approval policy and
+how to explain a refusal.
+
+## Choose requirements
+
+Export `defineConfig(rules)` from `config/admission.ts`. You can also pass an async factory
+receiving the booted application, for example to resolve services for policy callbacks. Configure
+at least one requirement. Every configured requirement must pass.
+
+| Setting                                                     | What it checks                                                                                                         |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `domains: { allowed, includeSubdomains? }`                  | A confirmed address on an allowed lowercase ASCII domain. Supply a non-empty list. Subdomains are excluded by default. |
+| `invitation: { required: true }`                            | Invitation evidence recorded for the account by the acceptance hook or the operator grant.                             |
+| `approval: { required: true, authorize: { decide, list } }` | A recorded approval. Both policy callbacks must be supplied.                                                           |
+
+Omit a requirement to disable it. For an approval decision or list request, the actor must already
+meet the configured admission rules, and the corresponding callback must return exactly `true`.
+An actor cannot decide their own approval.
+
+## Gate product routes
+
+Supply a guard factory in config or use a route-specific guard. Its name and strategy must match
+Account Kit's configuration. For example, if Account Kit uses the native session guard `web`:
+
+```ts
+import { defineConfig } from '@kevinjohn/adonisjs-account-admission'
+import { createManagedGuard } from '@kevinjohn/adonisjs-account-kit/http'
+
+export default defineConfig({
+  domains: { allowed: ['example.com'] },
+  guard: () =>
+    createManagedGuard({
+      name: 'web',
+      strategy: 'session',
+      loadUser: async () => (await import('#models/user')).default,
+    }),
+})
+```
+
+Attach `middleware.admission()` to protected routes. It reads the credential from the guard,
+requires an active account by default, then requires all admission rules to pass.
+`middleware.admission({ active: false })` skips the separate active-account check. A configured
+domain rule still requires a confirmed address.
+
+Mount status and approval-request routes outside the admission gate so applicants can use them
+while waiting. Authenticate these routes with the host's raw Account Kit guard. Pass the resulting
+credential context to `admission.current(input)` to read status or `admission.request(input)` to
+record an approval request. Use credential context from the guard. The service's `request` also
+requires approval to be configured and the account to be active. See the
+[service reference](../reference/admission.md).
+
+## Record evidence and clean up on deletion
+
+In Account Kit's configuration, use `onInvitationAccepted: withInvitationEvidence()` to record
+invitation evidence on the acceptance transaction. Enable and configure Account Kit invitations if
+the host uses that flow. Use `onAccountDeletingTransaction: withAdmissionCleanup()` to remove the
+account's admission record and clear any references to it as an approver when the host uses
+Account Kit's account deletion operation.
+
+Both helpers come from `@kevinjohn/adonisjs-account-admission` and accept an optional existing
+callback. The helper does its work before that callback, using the same `trx`. Compose the
+callbacks so an existing hook still runs. Keep those callbacks database-only and safe to retry.
+Deletion through a separate model or service has to arrange its own cleanup.

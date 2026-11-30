@@ -44,10 +44,9 @@ node ace configure @kevinjohn/adonisjs-account-admission
 node ace migration:run
 ```
 
-`configure` writes `config/admission.ts`, publishes the `account_admissions` migration, registers
-the provider and Ace commands in `adonisrc.ts`, and adds the named `admission` middleware in
-`start/kernel.ts`. Pass `--migration-directory` in unattended runs if your app has multiple Lucid
-migration paths.
+Configure writes the config and migration and registers the provider and Ace commands. It adds the
+named middleware when the application has a compatible standard kernel. See
+[Getting started](docs/guide/getting-started.md) for configure flags and manual middleware registration.
 
 ## Quick example
 
@@ -110,8 +109,12 @@ confirmed-address check while keeping admission rules). Read status on an ungate
 
 ## Where to go next
 
-- **Design & boundaries**: [DECISIONS.md](DECISIONS.md) — invariants, lock behaviour and migration
-  notes (including moving from Account Kit's older bundled admission).
+- [Getting started](docs/guide/getting-started.md)
+- [Rules and protected routes](docs/guide/rules-and-routes.md)
+- [Approval operations](docs/guide/approval-operations.md)
+- [Migrate from Account Kit's bundled admission](docs/guide/migrate-from-account-kit.md)
+- [API, errors and testing](docs/reference/admission.md)
+- [Decisions](DECISIONS.md) and [user stories](user-stories/README.md)
 - **Project files**: [CHANGELOG.md](CHANGELOG.md), [CONTRIBUTING.md](CONTRIBUTING.md),
   [SECURITY.md](SECURITY.md).
 
