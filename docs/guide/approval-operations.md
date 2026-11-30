@@ -46,7 +46,7 @@ await admission.approve({ ...actor, userId })
 Import `AdmissionActorInput` from `@kevinjohn/adonisjs-account-admission/types`. The host supplies
 `credentialStore.verifyAndLock` and the credential derived from its guard. The verifier must read
 live credential state through `trx` and lock a separate credential row when one exists. Keep
-verification safe to repeat, since the transaction may retry. Account Kit 0.12.0's
+verification safe to repeat, since the transaction may retry. Account Kit's
 `authentication.current` and `authentication.withCurrent` each open their own transaction.
 Use a verifier that accepts the supplied `trx`. Trusted server-side callers may omit `current`.
 

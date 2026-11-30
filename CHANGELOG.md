@@ -2,12 +2,23 @@
 
 ## Unreleased
 
-- Authorize approval decisions before loading the target account. For denied actors, approve, reject
-  and revoke return the same refusal for any target. **Configuration change:** update
-  `approval.authorize.decide(actor, userId, { trx })` callbacks to accept the requested user ID
-  in place of the loaded subject account.
-- Allow application code to pass a `current` credential verifier to approve, reject, revoke and list.
-  The verifier runs in the operation's transaction and must return the actor's user ID.
+## 0.3.0 - 2026-11-30
+
+- Require Account Kit `0.13.0` exactly. See the [installation instructions](README.md#install)
+  for both GitHub release archives.
+- Approve, reject and revoke check the actor's decision authority before loading the target
+  account. Denied actors receive the same refusal for existing and missing targets. Authorised
+  actors still receive `User not found` for a missing target.
+- **Configuration change:** update `approval.authorize.decide(actor, userId, { trx })` to accept
+  the requested `UserId` as its second argument. Validate the ID at the route boundary. If the
+  policy needs target details, check the actor's decision authority before reading them through
+  the supplied transaction. See [policy migration](docs/guide/approval-operations.md#migrate-a-decision-policy).
+- Approve, reject, revoke and list accept an optional host-supplied `current({ actorId, trx })`
+  verifier. Return the live credential's user ID or `null` using the supplied transaction.
+  Admission refuses the operation if the verifier returns `null` or a different user ID.
+  Trusted server-side callers can omit the verifier.
+- Decision and list operations capture their inputs at entry and use those values throughout the
+  transaction.
 
 ## 0.2.0 - 2026-11-30
 
