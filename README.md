@@ -11,11 +11,11 @@ that use Account Kit. The application owns its routes, approval policy and notif
 
 ## Install and configure
 
-Install the [Account Kit 0.12.0 release](https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/tag/v0.12.0) first, then install the [Account Admission 0.1.0 release](https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/tag/v0.1.0) and configure it:
+Install the [Account Kit 0.12.0 release](https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/tag/v0.12.0) first, then install the [Account Admission 0.2.0 release](https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/tag/v0.2.0) and configure it:
 
 ```sh
 pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.12.0/kevinjohn-adonisjs-account-kit-0.12.0.tgz
-pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.1.0/kevinjohn-adonisjs-account-admission-0.1.0.tgz
+pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.2.0/kevinjohn-adonisjs-account-admission-0.2.0.tgz
 node ace configure @kevinjohn/adonisjs-account-admission
 ```
 
