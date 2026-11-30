@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.3.0 - 2026-11-30
+
+- Require Account Kit `0.13.0` exactly. See the [installation instructions](README.md#install)
+  for both GitHub release archives.
 - Approve, reject and revoke check the actor's decision authority before loading the target
   account. Denied actors receive the same refusal for existing and missing targets. Authorised
   actors still receive `User not found` for a missing target.
