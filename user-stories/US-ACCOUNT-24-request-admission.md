@@ -30,9 +30,10 @@ flowchart TD
   A["AccountAdmission.request"] --> B["requireApproval and kit.authentication.withCurrent"]
   B --> C["Check active account and load user"]
   C --> D["Stamp requested_at only on first request"]
-  D --> E["Commit and withAdmissionEvent emits only on first undecided request"]
-  B -->|Credential refused| X["Return credential failure before writing"]
+  D --> E["Commit; withAdmissionEvent calls the observer only on the first undecided request when configured"]
+  B -->|Approval disabled or credential refused| X["Propagate the refusal before writing"]
   C -->|Inactive| Y["Throw E_ACCOUNT_KIT_UNVERIFIED_EMAIL"]
+  E -->|Success| R["Return the admission record"]
   E -->|Observer fails| Z["Surface E_ADMISSION_POST_COMMIT; saved request remains"]
 ```
 
