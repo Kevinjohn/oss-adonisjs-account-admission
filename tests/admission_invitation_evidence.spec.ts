@@ -4,7 +4,7 @@ import { withInvitationEvidence } from '../src/hooks.ts'
 import { TransactionManager } from '@kevinjohn/adonisjs-account-kit/transaction'
 import type { AccountUser, Invitation, Trx } from '@kevinjohn/adonisjs-account-kit/types'
 import { useAdmissionApp } from './helpers/admission_schema.ts'
-import { allowDecisions, makeAdmission } from './helpers/admission.ts'
+import { allowDecisions, makeAdmission, writeAdmissionRow } from './helpers/admission.ts'
 import { invitationHelpers } from './helpers/invitations.ts'
 
 const invitationOnly = { invitation: { required: true as const } }
@@ -94,4 +94,116 @@ test.group('admission invitation evidence', (group) => {
     assert.equal(row.invited_role, 'admin')
     assert.lengthOf(await kit.db.from('account_admissions'), 1)
   })
+
+  test('approve admits the account on acceptance with the inviter as approver', async ({
+    assert,
+  }) => {
+    const seen: Array<string | null> = []
+    const { account, recorder, admission } = await makeAdmission(
+      kit,
+      { ...invitationOnly, approval: { required: true, authorize: allowDecisions } },
+      {
+        onInvitationAccepted: withInvitationEvidence(
+          async (user, _invitation, trx) => {
+            const row = await trx.from('account_admissions').where('user_id', user.id).first()
+            seen.push(row?.approval_status ?? null)
+          },
+          { approve: true }
+        ),
+      }
+    )
+    const actor = await createActor()
+    await writeAdmissionRow(kit, actor.id, { approval: 'approved' })
+    const { token } = await issue(account, recorder, actor.id, 'new@example.test')
+    const user = await account.invitations.accept({ token, password: 'password123' })
+    assert.deepEqual(seen, ['approved'])
+    assert.isTrue(await admission.isAdmitted(user.id))
+    const row = await kit.db.from('account_admissions').where('user_id', user.id).first()
+    assert.equal(row.approval_status, 'approved')
+    assert.equal(String(row.approval_actor_id), String(actor.id))
+    assert.isNotNull(row.approval_decided_at)
+    assert.equal(row.invitation_source, 'invitation')
+  })
+
+  test('approve also applies when next is passed as undefined', async ({ assert }) => {
+    const { account, recorder, admission } = await makeAdmission(
+      kit,
+      { ...invitationOnly, approval: { required: true, authorize: allowDecisions } },
+      { onInvitationAccepted: withInvitationEvidence(undefined, { approve: true }) }
+    )
+    const actor = await createActor()
+    await writeAdmissionRow(kit, actor.id, { approval: 'approved' })
+    const { token } = await issue(account, recorder, actor.id, 'new@example.test')
+    const user = await account.invitations.accept({ token, password: 'password123' })
+    assert.isTrue(await admission.isAdmitted(user.id))
+  })
+
+  for (const inviter of ['revoked', 'undecided'] as const) {
+    test(`approve leaves the account waiting when the inviter is ${inviter}`, async ({
+      assert,
+    }) => {
+      const { account, recorder, admission } = await makeAdmission(
+        kit,
+        { ...invitationOnly, approval: { required: true, authorize: allowDecisions } },
+        { onInvitationAccepted: withInvitationEvidence({ approve: true }) }
+      )
+      const actor = await createActor()
+      if (inviter === 'revoked') await writeAdmissionRow(kit, actor.id, { approval: 'revoked' })
+      const { token } = await issue(account, recorder, actor.id, 'new@example.test')
+      const user = await account.invitations.accept({ token, password: 'password123' })
+      const row = await kit.db.from('account_admissions').where('user_id', user.id).first()
+      assert.isNull(row.approval_status)
+      assert.equal(row.invitation_source, 'invitation')
+      assert.isFalse(await admission.isAdmitted(user.id))
+    })
+  }
+
+  test('approve leaves the account waiting when the invitation has no inviter', async ({
+    assert,
+  }) => {
+    const { account, recorder, admission } = await makeAdmission(
+      kit,
+      { ...invitationOnly, approval: { required: true, authorize: allowDecisions } },
+      { onInvitationAccepted: withInvitationEvidence() }
+    )
+    const actor = await createActor()
+    await writeAdmissionRow(kit, actor.id, { approval: 'approved' })
+    const { invitation, token } = await issue(account, recorder, actor.id, 'new@example.test')
+    const user = await account.invitations.accept({ token, password: 'password123' })
+    await new TransactionManager(kit.db).run((trx: Trx) =>
+      withInvitationEvidence({ approve: true })(
+        user as AccountUser,
+        { ...invitation, inviterId: null },
+        trx
+      )
+    )
+    const row = await kit.db.from('account_admissions').where('user_id', user.id).first()
+    assert.isNull(row.approval_status)
+    assert.isFalse(await admission.isAdmitted(user.id))
+  })
+
+  for (const refusal of ['rejected', 'revoked'] as const) {
+    test(`approve keeps a ${refusal} decision`, async ({ assert }) => {
+      const { account, recorder, admission } = await makeAdmission(
+        kit,
+        { ...invitationOnly, approval: { required: true, authorize: allowDecisions } },
+        { onInvitationAccepted: withInvitationEvidence() }
+      )
+      const actor = await createActor()
+      const { invitation, token } = await issue(account, recorder, actor.id, 'new@example.test')
+      const user = await account.invitations.accept({ token, password: 'password123' })
+      await kit.db
+        .from('account_admissions')
+        .where('user_id', user.id)
+        .update({ approval_status: refusal, approval_decided_at: kit.db.raw('CURRENT_TIMESTAMP') })
+
+      await new TransactionManager(kit.db).run((trx: Trx) =>
+        withInvitationEvidence({ approve: true })(user as AccountUser, invitation, trx)
+      )
+      const row = await kit.db.from('account_admissions').where('user_id', user.id).first()
+      assert.equal(row.approval_status, refusal)
+      assert.isNull(row.approval_actor_id)
+      assert.isFalse(await admission.isAdmitted(user.id))
+    })
+  }
 })

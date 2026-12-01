@@ -92,8 +92,8 @@ See the [approval route examples and policy migration](docs/guide/approval-opera
 ## Commands & errors
 
 - **Ace commands**: `admission:approve <email>`, `admission:revoke <email>`,
-  `admission:grant-invitation <email> [--role <role>]`, `admission:bootstrap <email> --role <role>`
-  (`--cancel` removes only the waiting approval).
+  `admission:grant-invitation <email> [--role <role>]`, `admission:bootstrap <email> [--role <role>]`
+  (role defaults to `owner`; `--cancel` removes only the waiting approval).
 - **Exceptions**: `E_ADMISSION_REQUIRED` (403, unmet rules), `E_ADMISSION_FORBIDDEN` (403, denied
   decision/list), `E_ADMISSION_CONFLICT` (409, invalid state transition), `E_ADMISSION_POST_COMMIT`
   (500, change already committed — inspect state before retrying).

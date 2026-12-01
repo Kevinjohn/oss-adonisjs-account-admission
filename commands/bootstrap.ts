@@ -1,5 +1,4 @@
 import { BaseCommand, args, flags } from '@adonisjs/core/ace'
-import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import {
   completeOperatorCommand,
   operatorAdmission,
@@ -19,8 +18,9 @@ export default class BootstrapAdmission extends BaseCommand {
 
   @flags.string({
     description: 'Role stored on the invitation',
+    default: 'owner',
   })
-  declare role?: string
+  declare role: string
 
   @flags.boolean({ description: 'Delete the waiting approval for the address instead' })
   declare cancel: boolean
@@ -36,8 +36,6 @@ export default class BootstrapAdmission extends BaseCommand {
       writeResult(this, { result: cancelled ? 'cancelled' : 'none', email: this.email })
       return
     }
-    if (this.role === undefined)
-      throw new InvalidArgumentsException('Pass --role to issue an invitation')
     const result = await admission.operator.bootstrap({ email: this.email, role: this.role })
     writeBootstrapResult(this, result)
   }

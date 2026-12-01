@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `withInvitationEvidence` accepts `{ approve: true }`, as its only argument or after `next`.
+  Accepting an invitation then also approves an account that has no approval decision, with the
+  inviter as the approver, when the inviter is approved. Rejected and revoked accounts stay
+  refused. Existing calls behave as
+  before. See [record evidence](docs/guide/rules-and-routes.md#record-evidence-and-clean-up-on-deletion).
+- `admission:bootstrap <email>` no longer requires `--role`; the invitation role defaults to
+  `owner`.
+
 ## 0.3.0 - 2026-11-30
 
 - Require Account Kit `0.13.0` exactly. See the [installation instructions](README.md#install)
