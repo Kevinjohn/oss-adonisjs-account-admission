@@ -38,6 +38,24 @@ class AdmissionForbiddenException extends AdmissionException {
   static message = 'Access denied'
 }
 
+class AdmissionUserNotFoundException extends AdmissionException {
+  static code = 'E_ADMISSION_USER_NOT_FOUND'
+  static status = 404
+  static message = 'User not found'
+}
+
+class AdmissionUnknownActorException extends AdmissionException {
+  static code = 'E_ADMISSION_UNKNOWN_ACTOR'
+  static status = 422
+  static message = 'Unknown actor'
+}
+
+class AdmissionInvalidListQueryException extends AdmissionException {
+  static code = 'E_ADMISSION_INVALID_LIST_QUERY'
+  static status = 422
+  static message = 'Invalid admission list query'
+}
+
 class AdmissionPostCommitException extends AdmissionException {
   static code = 'E_ADMISSION_POST_COMMIT'
   static status = 500
@@ -54,5 +72,11 @@ export const E_ADMISSION_REQUIRED = AdmissionRequiredException
 export const E_ADMISSION_CONFLICT = AdmissionConflictException
 /** The actor cannot decide or list admissions. */
 export const E_ADMISSION_FORBIDDEN = AdmissionForbiddenException
+/** The requested subject account does not exist. */
+export const E_ADMISSION_USER_NOT_FOUND = AdmissionUserNotFoundException
+/** The deciding or listing actor does not exist. */
+export const E_ADMISSION_UNKNOWN_ACTOR = AdmissionUnknownActorException
+/** A listing filter, limit or cursor is not valid. */
+export const E_ADMISSION_INVALID_LIST_QUERY = AdmissionInvalidListQueryException
 /** The operation committed before a follow-up failed. */
 export const E_ADMISSION_POST_COMMIT = AdmissionPostCommitException

@@ -6,7 +6,11 @@ import RevokeAdmission from '../commands/revoke.ts'
 import GrantInvitationEvidence from '../commands/grant_invitation.ts'
 import BootstrapAdmission from '../commands/bootstrap.ts'
 import type { AdmissionConfig } from '../src/types.ts'
-import { E_ADMISSION_CONFLICT, E_ADMISSION_POST_COMMIT } from '../src/errors.ts'
+import {
+  E_ADMISSION_CONFLICT,
+  E_ADMISSION_POST_COMMIT,
+  E_ADMISSION_USER_NOT_FOUND,
+} from '../src/errors.ts'
 import { aceKernel } from './helpers/ace_kernel.ts'
 import { useAdmissionApp } from './helpers/admission_schema.ts'
 import { allRequirements, makeAdmission } from './helpers/admission.ts'
@@ -59,11 +63,11 @@ test.group('admission runtime commands', (group) => {
       'missing@example.test',
     ])
     assert.equal(command.exitCode, 1)
-    assert.equal(command.failure, 'E_INVALID_ARGUMENTS_EXCEPTION')
-    assert.instanceOf(command.error, InvalidArgumentsException)
+    assert.equal(command.failure, 'E_ADMISSION_USER_NOT_FOUND')
+    assert.instanceOf(command.error, E_ADMISSION_USER_NOT_FOUND)
     assert.lengthOf(stdout(), 0)
     assert.lengthOf(stderr(), 1)
-    assert.include(stderr()[0].message, 'E_INVALID_ARGUMENTS_EXCEPTION')
+    assert.include(stderr()[0].message, 'E_ADMISSION_USER_NOT_FOUND')
 
     await insertUser(kit, { email: 'person@example.test' })
     const revoke = await kernel.exec<typeof RevokeAdmission>('admission:revoke', [
@@ -78,12 +82,12 @@ test.group('admission runtime commands', (group) => {
     const grant = await kernel.exec<typeof GrantInvitationEvidence>('admission:grant-invitation', [
       'missing@example.test',
     ])
-    assert.equal(grant.failure, 'E_INVALID_ARGUMENTS_EXCEPTION')
+    assert.equal(grant.failure, 'E_ADMISSION_USER_NOT_FOUND')
     assert.equal(grant.exitCode, 1)
-    assert.instanceOf(grant.error, InvalidArgumentsException)
+    assert.instanceOf(grant.error, E_ADMISSION_USER_NOT_FOUND)
     assert.lengthOf(stdout(), 0)
     assert.lengthOf(stderr(), 3)
-    assert.include(stderr()[2].message, 'E_INVALID_ARGUMENTS_EXCEPTION')
+    assert.include(stderr()[2].message, 'E_ADMISSION_USER_NOT_FOUND')
   })
 
   test('grant-invitation works with optional invitation evidence and refuses clearly when omitted', async ({

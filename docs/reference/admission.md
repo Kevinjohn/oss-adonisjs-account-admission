@@ -34,12 +34,15 @@ Avoid nested Account Kit operations that open another transaction.
 Match package exceptions using `errors` from the root or named imports from `/errors`. The host
 owns HTTP response rendering and what admission information it exposes to each caller.
 
-| Exception                 | Status | Meaning and recovery                                                                                   |
-| ------------------------- | -----: | ------------------------------------------------------------------------------------------------------ |
-| `E_ADMISSION_REQUIRED`    |    403 | An admission rule failed. The exception carries the decision for the current account.                  |
-| `E_ADMISSION_FORBIDDEN`   |    403 | The application actor could not list or decide.                                                        |
-| `E_ADMISSION_CONFLICT`    |    409 | See `reason` for invalid transition, existing evidence, or changed bootstrap approval.                 |
-| `E_ADMISSION_POST_COMMIT` |    500 | The record changed before an observer or other follow-up failed. Inspect stored state before retrying. |
+| Exception                        | Status | Meaning and recovery                                                                                   |
+| -------------------------------- | -----: | ------------------------------------------------------------------------------------------------------ |
+| `E_ADMISSION_REQUIRED`           |    403 | An admission rule failed. The exception carries the decision for the current account.                  |
+| `E_ADMISSION_FORBIDDEN`          |    403 | The application actor could not list or decide.                                                        |
+| `E_ADMISSION_USER_NOT_FOUND`     |    404 | The requested subject account does not exist.                                                          |
+| `E_ADMISSION_UNKNOWN_ACTOR`      |    422 | The deciding or listing actor does not exist.                                                          |
+| `E_ADMISSION_INVALID_LIST_QUERY` |    422 | A listing status filter, page limit or cursor is invalid.                                              |
+| `E_ADMISSION_CONFLICT`           |    409 | See `reason` for invalid transition, existing evidence, or changed bootstrap approval.                 |
+| `E_ADMISSION_POST_COMMIT`        |    500 | The record changed before an observer or other follow-up failed. Inspect stored state before retrying. |
 
 Account Kit can separately reject a wrong credential or an inactive account. `onEvent` receives
 an operation ID and record identifiers after commit. Use it for follow-up work such as

@@ -1,7 +1,10 @@
-import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { test } from '@japa/runner'
 import type { Trx } from '@kevinjohn/adonisjs-account-kit/types'
-import { E_ADMISSION_FORBIDDEN } from '../src/errors.ts'
+import {
+  E_ADMISSION_FORBIDDEN,
+  E_ADMISSION_INVALID_LIST_QUERY,
+  E_ADMISSION_UNKNOWN_ACTOR,
+} from '../src/errors.ts'
 import { useAdmissionApp } from './helpers/admission_schema.ts'
 import { allowDecisions, makeAdmission, writeAdmissionRow } from './helpers/admission.ts'
 import { insertUser, makeUsersAdapter } from './helpers/fakes.ts'
@@ -48,7 +51,7 @@ test.group('admission listing', (group) => {
     ])
     await assert.rejects(
       () => admission.list({ actorId: actor.id, status: 'archived' as never }),
-      InvalidArgumentsException
+      E_ADMISSION_INVALID_LIST_QUERY
     )
   })
 
@@ -87,13 +90,14 @@ test.group('admission listing', (group) => {
     for (const bad of ['nope', Buffer.from('[1,2]').toString('base64url'), 'x'.repeat(600)])
       await assert.rejects(
         () => admission.list({ actorId: actor.id, cursor: bad }),
-        'Invalid admission cursor'
+        E_ADMISSION_INVALID_LIST_QUERY
       )
     for (const limit of [0, 101, 1.5])
       await assert.rejects(
         () => admission.list({ actorId: actor.id, limit }),
-        InvalidArgumentsException
+        E_ADMISSION_INVALID_LIST_QUERY
       )
+    await assert.rejects(() => admission.list({ actorId: 999_999 }), E_ADMISSION_UNKNOWN_ACTOR)
   })
 
   test('requires authorize.list to return exactly true', async ({ assert }) => {

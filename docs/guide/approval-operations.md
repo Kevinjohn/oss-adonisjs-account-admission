@@ -14,8 +14,8 @@ Omit `status` for records of all states. `limit` defaults to 25 and accepts 1–
 
 Call `approve`, `reject` or `revoke` with `{ actorId, userId }`. The service checks the actor and
 calls `authorize.decide(actor, userId, { trx })` before loading the target account. A denied actor
-gets `E_ADMISSION_FORBIDDEN` for any target. An allowed actor gets the existing `User not found`
-error for a missing target. Self-decisions are forbidden.
+gets `E_ADMISSION_FORBIDDEN` for any target. An allowed actor gets `E_ADMISSION_USER_NOT_FOUND`
+for a missing target. Self-decisions are forbidden.
 
 ### Migrate a decision policy
 
