@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.5.0 - 2026-12-01
+
+- Require Account Kit `0.14.0` exactly.
+
 ## 0.4.0 - 2026-12-01
 
 - `withInvitationEvidence` accepts `{ approve: true }`, as its only argument or after `next`.

@@ -1,12 +1,12 @@
 # Get started with Account Admission
 
-Account Admission 0.4.0 requires Account Kit 0.13.0 exactly. Use Node 24 and an AdonisJS 7
+Account Admission 0.5.0 requires Account Kit 0.14.0 exactly. Use Node 24 and an AdonisJS 7
 application with Lucid. Configure Account Kit first. Install `@adonisjs/assembler` at a compatible
 `^8.6.0` version if it is absent. Admission's configure hook uses Assembler to edit the application.
 
 ```sh
-pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.13.0/kevinjohn-adonisjs-account-kit-0.13.0.tgz
-pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.4.0/kevinjohn-adonisjs-account-admission-0.4.0.tgz
+pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.14.0/kevinjohn-adonisjs-account-kit-0.14.0.tgz
+pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.5.0/kevinjohn-adonisjs-account-admission-0.5.0.tgz
 node ace configure @kevinjohn/adonisjs-account-admission
 ```
 
