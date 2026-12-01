@@ -4,7 +4,7 @@
 [![Node.js 24+](https://img.shields.io/badge/node-%3E%3D24-339933)](package.json)
 [![AdonisJS 7](https://img.shields.io/badge/AdonisJS-7-5a45ff)](https://adonisjs.com)
 
-> Pre-release (`0.5.0`). Installed from GitHub releases; not published to npm.
+> Pre-release (`0.6.0`). Installed from GitHub releases; not published to npm.
 
 Access gating for AdonisJS 7 applications built on
 [Account Kit](https://github.com/Kevinjohn/oss-adonisjs-account-kit). Gate signed-in accounts before
@@ -35,11 +35,11 @@ waiting/status page while your product routes remain closed until every configur
 ## Install
 
 Requires Node.js 24+, AdonisJS 7 (`@adonisjs/core ^7.0.0`), Lucid 22 and Account Kit `0.14.0`
-([0.5.0 release notes](https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/tag/v0.5.0)):
+([0.6.0 release notes](https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/tag/v0.6.0)):
 
 ```sh
 pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.14.0/kevinjohn-adonisjs-account-kit-0.14.0.tgz
-pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.5.0/kevinjohn-adonisjs-account-admission-0.5.0.tgz
+pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.6.0/kevinjohn-adonisjs-account-admission-0.6.0.tgz
 node ace configure @kevinjohn/adonisjs-account-admission
 node ace migration:run
 ```

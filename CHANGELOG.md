@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.6.0 - 2026-12-01
+
 - `defineConfig` accepts `invitation: { required: false }` alongside at least one required rule
   (`domains`, `invitation: { required: true }` or `approval`). Invitation evidence is recorded and
   reported on `AdmissionRecord` and `admission:grant-invitation` works for optional evidence
@@ -15,6 +17,7 @@
 - **Type change:** `ResolvedAdmissionConfig['invitation']` is now `{ required: boolean } | null`
   instead of `boolean` (matching `domain` and `approval`). Existing applications using
   `invitation: { required: true }` see no runtime change.
+- Still requires Account Kit `0.14.0` exactly.
 
 ## 0.5.0 - 2026-12-01
 
