@@ -45,6 +45,7 @@ Run the repository scripts, not the bare tools. They carry the flags used by CI.
 | `pnpm build`              | Compiles to `build/`                                        |
 | `pnpm test:built-exports` | Checks the package's built exports                          |
 | `pnpm test:consumer`      | Packs the package and checks it in an isolated consumer app |
+| `pnpm check:changed`      | Checks this branch's changes; `--static` skips the suite    |
 
 ## Pull requests
 
