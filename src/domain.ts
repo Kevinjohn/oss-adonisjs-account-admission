@@ -76,7 +76,7 @@ export function evaluateAdmission(
           : { met: false, reason: 'not_allowed' }
     }
   }
-  if (config.invitation)
+  if (config.invitation?.required)
     requirements.invitation = { met: Boolean(row && row.invitation_recorded_at !== null) }
   if (config.approval) {
     const status = row?.approval_status ?? 'pending'

@@ -3,7 +3,7 @@
 As an application operator, I want to record invitation evidence for an existing account so that it can satisfy the invitation requirement.
 
 **Status:** Operator
-**Access:** Trusted shell with the invitation requirement enabled.
+**Access:** Trusted shell with `invitation` configured (`{ required: true }` or `{ required: false }`). When `invitation` is omitted, the command exits non-zero and points operators to `admission:approve`.
 **Entry:** Run `admission:grant-invitation <email> [--role <role>]`.
 **Documentation:** [Account Admission guide](../README.md#operate-the-approval-queue)
 **Source:** [`commands/grant_invitation.ts`](../commands/grant_invitation.ts), [`src/operator.ts`](../src/operator.ts), [`src/events.ts`](../src/events.ts)

@@ -125,4 +125,21 @@ test.group('admission decision rules', () => {
     assert.isTrue(decision.admitted)
     assert.deepEqual(decision.requirements.domain, { met: true })
   })
+
+  test('does not gate admission on optional invitation evidence', async ({ assert }) => {
+    const config = await defineConfig({
+      invitation: { required: false },
+      ...requirementConfig.approval,
+    })
+    const admitted = evaluateAdmission(config, user(), row({ invitation_recorded_at: null }))
+    assert.isTrue(admitted.admitted)
+    assert.deepEqual(Object.keys(admitted.requirements), ['approval'])
+    const waiting = evaluateAdmission(
+      config,
+      user(),
+      row({ invitation_recorded_at: null, approval_status: null })
+    )
+    assert.isFalse(waiting.admitted)
+    assert.deepEqual(Object.keys(waiting.requirements), ['approval'])
+  })
 })

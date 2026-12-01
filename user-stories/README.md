@@ -1,6 +1,6 @@
 # Account Admission user stories
 
-This catalogue covers 20 package actions at source baseline `69e5b32`. It carries forward the story IDs and paths from the Account Kit extraction where they match, and adds entries for separately reachable actions.
+This catalogue covers 21 package actions at source baseline `69e5b32`. It carries forward the story IDs and paths from the Account Kit extraction where they match, and adds entries for separately reachable actions.
 
 | Story                                                                 | Action                                     | Status                        |
 | --------------------------------------------------------------------- | ------------------------------------------ | ----------------------------- |
@@ -24,5 +24,6 @@ This catalogue covers 20 package actions at source baseline `69e5b32`. It carrie
 | [US-ACCOUNT-74](US-ACCOUNT-74-configure-admission-rules.md)           | Configure admission rules                  | Current                       |
 | [US-ACCOUNT-75](US-ACCOUNT-75-check-account-admission.md)             | Check whether an account is admitted       | Current                       |
 | [US-ACCOUNT-76](US-ACCOUNT-76-fake-admission-operation.md)            | Fake an admission operation in a test      | Current for application tests |
+| [US-ACCOUNT-77](US-ACCOUNT-77-record-optional-invitation-evidence.md) | Record optional invitation evidence        | Current                       |
 
 [Coverage](COVERAGE.md) · [Reference](REFERENCE.md) · [Gaps](GAPS.md) · [Template](TEMPLATE.md)

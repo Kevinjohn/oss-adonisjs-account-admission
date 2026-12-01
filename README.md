@@ -94,6 +94,10 @@ See the [approval route examples and policy migration](docs/guide/approval-opera
 - **Ace commands**: `admission:approve <email>`, `admission:revoke <email>`,
   `admission:grant-invitation <email> [--role <role>]`, `admission:bootstrap <email> [--role <role>]`
   (role defaults to `owner`; `--cancel` removes only the waiting approval).
+  `admission:grant-invitation` requires `invitation` in `config/admission.ts` (`{ required: true }`
+  to gate admission on evidence, or `{ required: false }` to record optional evidence alongside
+  another required rule). When `invitation` is omitted, the command exits non-zero and directs
+  operators to `admission:approve` for waiting accounts.
 - **Exceptions**: `E_ADMISSION_REQUIRED` (403, unmet rules), `E_ADMISSION_FORBIDDEN` (403, denied
   decision/list), `E_ADMISSION_CONFLICT` (409, invalid state transition), `E_ADMISSION_POST_COMMIT`
   (500, change already committed — inspect state before retrying).

@@ -77,7 +77,8 @@ configured requirement by itself.
 Run these commands from a trusted shell. They use the operator service and do not use the
 application's approval-authorisation callbacks. Approve, revoke and bootstrap require approval to
 be enabled. Bootstrap also uses Account Kit's invitation capability. The grant command requires
-the invitation requirement to be enabled.
+`invitation` to be configured (`{ required: true }` or `{ required: false }` for optional evidence);
+when `invitation` is omitted, it exits non-zero and points operators to `admission:approve`.
 
 Bootstrap prints a secret invitation link. Share it through a trusted channel. A later bootstrap
 replaces the pending pair. With the [invitation acceptance hook](rules-and-routes.md#record-evidence-and-clean-up-on-deletion)

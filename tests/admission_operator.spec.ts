@@ -128,7 +128,33 @@ test.group('admission operator', (group) => {
     })
     await assert.rejects(
       () => noInvitation.operator.grantInvitation({ email: person.email }),
-      InvalidArgumentsException
+      /does not use invitation evidence.*admission:approve/
+    )
+  })
+
+  test('grants optional invitation evidence when invitation.required is false', async ({
+    assert,
+  }) => {
+    const events: AdmissionNotification[] = []
+    const { admission } = await makeAdmission(kit, {
+      domains: { allowed: ['example.test'] },
+      invitation: { required: false },
+      onEvent: async (event) => void events.push(event),
+    })
+    const person = await insertUser(kit)
+    assert.isTrue(await admission.isAdmitted(person.id))
+    const record = await admission.operator.grantInvitation({ email: person.email, role: 'member' })
+    assert.equal(record.invitation?.source, 'operator')
+    assert.equal(record.invitation?.role, 'member')
+    const stored = await admission.record(person.id)
+    assert.equal(stored?.invitation?.role, 'member')
+    assert.deepEqual(
+      events.map((event) => [event.type, event.userId, 'source' in event ? event.source : null]),
+      [['admission.invitation_granted', person.id, 'operator']]
+    )
+    await assert.rejects(
+      () => admission.operator.grantInvitation({ email: person.email }),
+      E_ADMISSION_CONFLICT
     )
   })
 
