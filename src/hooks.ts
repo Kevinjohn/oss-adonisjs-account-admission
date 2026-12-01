@@ -37,7 +37,8 @@ export function withInvitationEvidence(
 ): InvitationAccepted {
   const next = typeof nextOrOptions === 'function' ? nextOrOptions : undefined
   const { approve = false } =
-    (typeof nextOrOptions === 'object' ? nextOrOptions : maybeOptions) ?? {}
+    (nextOrOptions !== null && typeof nextOrOptions === 'object' ? nextOrOptions : maybeOptions) ??
+    {}
   return async (user, invitation, trx) => {
     const existing = await readAdmissionRow(trx, user.id)
     const now = sqlTimestamp(trx, DateTime.utc())

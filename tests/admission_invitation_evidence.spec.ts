@@ -125,18 +125,21 @@ test.group('admission invitation evidence', (group) => {
     assert.equal(row.invitation_source, 'invitation')
   })
 
-  test('approve also applies when next is passed as undefined', async ({ assert }) => {
-    const { account, recorder, admission } = await makeAdmission(
-      kit,
-      { ...invitationOnly, approval: { required: true, authorize: allowDecisions } },
-      { onInvitationAccepted: withInvitationEvidence(undefined, { approve: true }) }
-    )
-    const actor = await createActor()
-    await writeAdmissionRow(kit, actor.id, { approval: 'approved' })
-    const { token } = await issue(account, recorder, actor.id, 'new@example.test')
-    const user = await account.invitations.accept({ token, password: 'password123' })
-    assert.isTrue(await admission.isAdmitted(user.id))
-  })
+  for (const next of [undefined, null]) {
+    test(`approve also applies when next is passed as ${next}`, async ({ assert }) => {
+      const { account, recorder, admission } = await makeAdmission(
+        kit,
+        { ...invitationOnly, approval: { required: true, authorize: allowDecisions } },
+        // null reaches the hook from untyped callers.
+        { onInvitationAccepted: withInvitationEvidence(next as undefined, { approve: true }) }
+      )
+      const actor = await createActor()
+      await writeAdmissionRow(kit, actor.id, { approval: 'approved' })
+      const { token } = await issue(account, recorder, actor.id, 'new@example.test')
+      const user = await account.invitations.accept({ token, password: 'password123' })
+      assert.isTrue(await admission.isAdmitted(user.id))
+    })
+  }
 
   for (const inviter of ['revoked', 'undecided'] as const) {
     test(`approve leaves the account waiting when the inviter is ${inviter}`, async ({
@@ -182,28 +185,37 @@ test.group('admission invitation evidence', (group) => {
     assert.isFalse(await admission.isAdmitted(user.id))
   })
 
-  for (const refusal of ['rejected', 'revoked'] as const) {
-    test(`approve keeps a ${refusal} decision`, async ({ assert }) => {
+  for (const decision of ['rejected', 'revoked', 'approved'] as const) {
+    test(`approve keeps an existing ${decision} decision and its approver`, async ({ assert }) => {
       const { account, recorder, admission } = await makeAdmission(
         kit,
         { ...invitationOnly, approval: { required: true, authorize: allowDecisions } },
         { onInvitationAccepted: withInvitationEvidence() }
       )
       const actor = await createActor()
+      // An approved inviter, so only the existing decision can stop the approval.
+      await writeAdmissionRow(kit, actor.id, { approval: 'approved' })
+      const decider = await createActor('decider@example.test')
       const { invitation, token } = await issue(account, recorder, actor.id, 'new@example.test')
       const user = await account.invitations.accept({ token, password: 'password123' })
       await kit.db
         .from('account_admissions')
         .where('user_id', user.id)
-        .update({ approval_status: refusal, approval_decided_at: kit.db.raw('CURRENT_TIMESTAMP') })
+        .update({
+          approval_status: decision,
+          approval_actor_id: decider.id,
+          approval_decided_at: kit.db.raw('CURRENT_TIMESTAMP'),
+        })
+      const before = await kit.db.from('account_admissions').where('user_id', user.id).first()
 
       await new TransactionManager(kit.db).run((trx: Trx) =>
         withInvitationEvidence({ approve: true })(user as AccountUser, invitation, trx)
       )
       const row = await kit.db.from('account_admissions').where('user_id', user.id).first()
-      assert.equal(row.approval_status, refusal)
-      assert.isNull(row.approval_actor_id)
-      assert.isFalse(await admission.isAdmitted(user.id))
+      assert.equal(row.approval_status, decision)
+      assert.equal(String(row.approval_actor_id), String(decider.id))
+      assert.deepEqual(row.approval_decided_at, before.approval_decided_at)
+      assert.equal(await admission.isAdmitted(user.id), decision === 'approved')
     })
   }
 })
