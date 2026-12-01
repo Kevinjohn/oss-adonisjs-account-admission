@@ -19,10 +19,41 @@ export default class extends BaseSchema {
       table.string('invitation_source', 16).nullable()
       table.timestamp('invitation_recorded_at', { useTz: true, precision: 3 }).nullable()
       table.string('approval_status', 16).nullable()
+      table.string('approval_actor_kind', 8).nullable()
       {{{ migration.actorIdColumn }}}.nullable().references('id').inTable({{{ migration.usersTable }}}).onDelete('SET NULL')
       table.timestamp('approval_decided_at', { useTz: true, precision: 3 }).nullable()
       table.timestamp('created_at', { useTz: true, precision: 3 }).notNullable()
       table.timestamp('updated_at', { useTz: true, precision: 3 }).notNullable()
+      table.check(
+        "(user_id IS NOT NULL AND bootstrap_email IS NULL) " +
+        "OR (user_id IS NULL AND bootstrap_email IS NOT NULL AND requested_at IS NULL " +
+        "AND invitation_id IS NOT NULL AND invitation_source IS NULL " +
+        "AND approval_status IS NOT NULL AND approval_status = 'approved' " +
+        "AND approval_actor_kind IS NOT NULL AND approval_actor_kind = 'operator')",
+        [],
+        'account_admissions_row_kind_check'
+      )
+      table.check(
+        "(invitation_source IS NULL AND invitation_recorded_at IS NULL " +
+        "AND invited_email IS NULL AND invited_role IS NULL " +
+        "AND (invitation_id IS NULL OR user_id IS NULL)) " +
+        "OR (user_id IS NOT NULL AND invitation_source IS NOT NULL " +
+        "AND invitation_recorded_at IS NOT NULL AND invited_email IS NOT NULL " +
+        "AND ((invitation_source = 'invitation' AND invitation_id IS NOT NULL AND invited_role IS NOT NULL) " +
+        "OR (invitation_source = 'operator' AND invitation_id IS NULL)))",
+        [],
+        'account_admissions_invitation_check'
+      )
+      table.check(
+        "(approval_status IS NULL AND approval_decided_at IS NULL " +
+        "AND approval_actor_id IS NULL AND approval_actor_kind IS NULL) " +
+        "OR (approval_status IS NOT NULL AND approval_status IN ('approved', 'rejected', 'revoked') " +
+        "AND approval_decided_at IS NOT NULL AND approval_actor_kind IS NOT NULL " +
+        "AND (approval_actor_kind = 'user' AND (approval_actor_id IS NULL OR approval_actor_id <> user_id) " +
+        "OR (approval_actor_kind = 'operator' AND approval_actor_id IS NULL)))",
+        [],
+        'account_admissions_approval_check'
+      )
       table.index(['created_at', 'id'], 'account_admissions_created_at_id_index')
     })
   }

@@ -5,7 +5,10 @@ import { test } from '@japa/runner'
 import { MigrationRunner } from '@adonisjs/lucid/migration'
 import type { TestApp } from './helpers/app.ts'
 import { bootTestApp } from './helpers/app.ts'
-import { renderAdmissionMigration } from './helpers/admission_schema.ts'
+import { insertUser } from './helpers/fakes.ts'
+import { makeAdmission } from './helpers/admission.ts'
+import { dbTime } from './helpers/db_time.ts'
+import { renderAdmissionMigration, useAdmissionApp } from './helpers/admission_schema.ts'
 
 const exampleMigration = new URL('./helpers/legacy_admission_migration.ts', import.meta.url)
 
@@ -41,9 +44,9 @@ async function admissionSnapshot(kit: TestApp) {
   }
 }
 
-async function proveAdmissionConstraints(kit: TestApp, prefix: string) {
+async function proveAdmissionConstraints(kit: TestApp, prefix: string, actorKind = false) {
   const now = new Date()
-  const insertUser = async (email: string) => {
+  const insertMigrationUser = async (email: string) => {
     await kit.db.table('users').insert({
       full_name: email,
       email,
@@ -56,12 +59,14 @@ async function proveAdmissionConstraints(kit: TestApp, prefix: string) {
     return user.id
   }
 
-  const ownerId = await insertUser(`${prefix}-owner@example.test`)
-  const actorId = await insertUser(`${prefix}-actor@example.test`)
+  const ownerId = await insertMigrationUser(`${prefix}-owner@example.test`)
+  const actorId = await insertMigrationUser(`${prefix}-actor@example.test`)
   const admission = {
     user_id: ownerId,
     approval_actor_id: actorId,
-    invitation_id: 987654,
+    ...(actorKind && { approval_actor_kind: 'user' }),
+    approval_status: 'approved',
+    approval_decided_at: now,
     created_at: now,
     updated_at: now,
   }
@@ -70,13 +75,14 @@ async function proveAdmissionConstraints(kit: TestApp, prefix: string) {
     user_id: null,
     bootstrap_email: `${prefix}-bootstrap@example.test`,
     invitation_id: 987654,
+    ...(actorKind && { approval_actor_kind: 'operator' }),
+    approval_status: 'approved',
+    approval_decided_at: now,
     created_at: now,
     updated_at: now,
   }
   await kit.db.table('account_admissions').insert(bootstrapAdmission)
   await assertRejectsDuplicate(kit, bootstrapAdmission)
-  await kit.db.table('account_admissions').insert({ ...bootstrapAdmission, bootstrap_email: null })
-  await kit.db.table('account_admissions').insert({ ...bootstrapAdmission, bootstrap_email: null })
   await assertRejectsOrphan(kit, { ...admission, user_id: -1 })
   await assertRejectsDuplicate(kit, admission)
 
@@ -118,7 +124,7 @@ async function assertRejectsDuplicate(kit: TestApp, admission: Record<string, un
 }
 
 test.group('admission migration compatibility', () => {
-  test('matches the rendered default schema and constraints', async ({ assert }) => {
+  test('keeps the existing default columns, indexes and foreign keys', async ({ assert }) => {
     const kit = await bootTestApp()
     try {
       const fixtureRoot = kit.migrationDirectory
@@ -159,8 +165,15 @@ test.group('admission migration compatibility', () => {
 
       await migrate(kit, stubMigrations, 'up')
       const renderedSchema = await admissionSnapshot(kit)
-      await proveAdmissionConstraints(kit, 'rendered')
-      assert.deepEqual(committedSchema, renderedSchema)
+      await proveAdmissionConstraints(kit, 'rendered', true)
+      assert.exists(renderedSchema.columns.approval_actor_kind)
+      assert.deepEqual(renderedSchema, {
+        ...committedSchema,
+        columns: {
+          ...committedSchema.columns,
+          approval_actor_kind: renderedSchema.columns.approval_actor_kind,
+        },
+      })
     } finally {
       await kit.db.connection().schema.dropTableIfExists('account_admissions')
       await kit.db.connection().schema.dropTableIfExists('auth_access_tokens')
@@ -169,5 +182,93 @@ test.group('admission migration compatibility', () => {
       await kit.db.connection().schema.dropTableIfExists('adonis_schema')
       await kit.close()
     }
+  })
+})
+
+test.group('admission row integrity', (group) => {
+  const kit = useAdmissionApp(group)
+
+  test('rejects invalid row kinds and incomplete invitation and approval tuples', async ({
+    assert,
+  }) => {
+    const subject = await insertUser(kit, { email: 'victor.stone@example.test' })
+    const now = dbTime(kit)
+    const common = { created_at: now, updated_at: now }
+    const user = { ...common, user_id: subject.id }
+    const invitation = {
+      invitation_source: 'invitation',
+      invitation_id: 4,
+      invitation_recorded_at: now,
+    }
+    const approval = { approval_status: 'approved', approval_decided_at: now }
+    const bootstrap = {
+      ...common,
+      bootstrap_email: 'garfield.logan@example.test',
+      invitation_id: 5,
+      ...approval,
+      approval_actor_kind: 'operator',
+    }
+    const invalid = [
+      ['row_kind', common],
+      ['row_kind', { ...user, bootstrap_email: bootstrap.bootstrap_email }],
+      ['row_kind', { ...bootstrap, requested_at: now }],
+      [
+        'row_kind',
+        {
+          ...bootstrap,
+          approval_status: null,
+          approval_decided_at: null,
+          approval_actor_kind: null,
+        },
+      ],
+      ['row_kind', { ...bootstrap, invitation_id: null }],
+      ['invitation', { ...user, invitation_recorded_at: now }],
+      ['invitation', { ...user, ...invitation }],
+      [
+        'invitation',
+        {
+          ...user,
+          invitation_source: 'operator',
+          invitation_id: 4,
+          invitation_recorded_at: now,
+          invited_email: subject.email,
+        },
+      ],
+      ['approval', { ...user, approval_status: 'approved' }],
+      ['approval', { ...user, ...approval }],
+      [
+        'approval',
+        { ...user, ...approval, approval_status: 'pending', approval_actor_kind: 'operator' },
+      ],
+      [
+        'approval',
+        { ...user, ...approval, approval_actor_kind: 'user', approval_actor_id: subject.id },
+      ],
+    ] as const
+    for (const [constraint, values] of invalid)
+      await assert.rejects(
+        () => kit.db.table('account_admissions').insert(values),
+        new RegExp(`account_admissions_${constraint}_check`)
+      )
+    await kit.db.table('account_admissions').insert(bootstrap)
+    assert.lengthOf(await kit.db.from('account_admissions'), 1)
+  })
+
+  test('keeps deleted-approver provenance distinct from an operator decision', async ({
+    assert,
+  }) => {
+    const { admission } = await makeAdmission(kit, {
+      approval: { required: true, authorize: { decide: async () => true, list: async () => true } },
+    })
+    const approver = await insertUser(kit, { email: 'oliver.queen@example.test' })
+    const subject = await insertUser(kit, { email: 'roy.harper@example.test' })
+    const operatorApproved = await admission.operator.approve({ email: approver.email })
+    assert.include(operatorApproved.approval, { actorId: null, actorKind: 'operator' })
+    await admission.approve({ actorId: approver.id, userId: subject.id })
+
+    await kit.db.from('users').where('id', approver.id).delete()
+    const record = await admission.record(subject.id)
+    assert.include(record?.approval, { actorId: null, actorKind: 'user', status: 'approved' })
+    assert.isTrue(await admission.isAdmitted(subject.id))
   })
 })

@@ -7,7 +7,7 @@ import {
 import type { Trx, UserId } from '@kevinjohn/adonisjs-account-kit/types'
 import { DateTime } from 'luxon'
 import { verifyActorCredential } from './actor_credential.ts'
-import { evaluateAdmission, requireApproval } from './domain.ts'
+import { evaluateAdmission, readAdmissionEvidence, requireApproval } from './domain.ts'
 import {
   E_ADMISSION_FORBIDDEN,
   E_ADMISSION_INVALID_LIST_QUERY,
@@ -23,55 +23,101 @@ import type {
 
 export const admissionTable = 'account_admissions'
 
-/** A stored admission row attached to a user. */
-export interface AdmissionRow {
+type TimestampColumn = string | Date
+type DecidedStatus = Exclude<AdmissionApprovalStatus, 'pending'>
+
+interface AdmissionRowBase {
   id: number
-  user_id: UserId
-  bootstrap_email: null
-  requested_at: unknown
-  invitation_id: number | null
-  invited_email: string | null
-  invited_role: string | null
-  invitation_source: 'invitation' | 'operator' | null
-  invitation_recorded_at: unknown
-  approval_status: Exclude<AdmissionApprovalStatus, 'pending'> | null
-  approval_actor_id: UserId | null
-  approval_decided_at: unknown
-  created_at: unknown
-  updated_at: unknown
+  created_at: TimestampColumn
+  updated_at: TimestampColumn
 }
+
+type NoInvitation = {
+  invitation_id: null
+  invited_email: null
+  invited_role: null
+  invitation_source: null
+  invitation_recorded_at: null
+}
+
+type InvitationColumns =
+  | NoInvitation
+  | ({
+      invited_email: string
+      invitation_recorded_at: TimestampColumn
+    } & (
+      | { invitation_source: 'invitation'; invitation_id: number; invited_role: string }
+      | { invitation_source: 'operator'; invitation_id: null; invited_role: string | null }
+    ))
+
+type OperatorActorColumns = { approval_actor_kind: 'operator'; approval_actor_id: null }
+type ApprovalActorColumns =
+  OperatorActorColumns | { approval_actor_kind: 'user'; approval_actor_id: UserId | null }
+
+type ApprovalColumns =
+  | {
+      approval_status: null
+      approval_actor_kind: null
+      approval_actor_id: null
+      approval_decided_at: null
+    }
+  | (ApprovalActorColumns & {
+      approval_status: DecidedStatus
+      approval_decided_at: TimestampColumn
+    })
+
+/** A waiting operator approval bound to an invitation, before there is an admission account. */
+export type BootstrapWaiting = AdmissionRowBase &
+  Omit<NoInvitation, 'invitation_id'> &
+  OperatorActorColumns & {
+    user_id: null
+    bootstrap_email: string
+    invitation_id: number
+    requested_at: null
+    approval_status: 'approved'
+    approval_decided_at: TimestampColumn
+  }
+
+/** The invitation and approval evidence recorded for an existing account. */
+export type UserBound = AdmissionRowBase &
+  InvitationColumns &
+  ApprovalColumns & {
+    user_id: UserId
+    bootstrap_email: null
+    requested_at: TimestampColumn | null
+  }
+
+export type AdmissionRow = BootstrapWaiting | UserBound
 
 /** The user's admission row, or null when nothing was recorded for them. */
 export async function readAdmissionRow(
   client: QueryClientContract,
   userId: UserId
-): Promise<AdmissionRow | null> {
+): Promise<UserBound | null> {
   return ((await client.from(admissionTable).where('user_id', userId).first()) ??
-    null) as AdmissionRow | null
+    null) as UserBound | null
+}
+
+/** The operator approval waiting for this exact invitation and address. */
+export async function readBootstrapWaiting(
+  client: QueryClientContract,
+  email: string,
+  invitationId: number
+): Promise<BootstrapWaiting | null> {
+  return ((await client
+    .from(admissionTable)
+    .where('bootstrap_email', email)
+    .whereNull('user_id')
+    .where('invitation_id', invitationId)
+    .first()) ?? null) as BootstrapWaiting | null
 }
 
 /** Map a stored row and the account's current email to the public record. */
-export function toAdmissionRecord(row: AdmissionRow, email: string): AdmissionRecord {
-  const recordedAt = readIsoTimestamp(row.invitation_recorded_at)
-  const decidedAt = readIsoTimestamp(row.approval_decided_at)
+export function toAdmissionRecord(row: UserBound, email: string): AdmissionRecord {
   return {
     userId: row.user_id,
     email,
-    requestedAt: readIsoTimestamp(row.requested_at),
-    invitation:
-      recordedAt && row.invitation_source && row.invited_email !== null
-        ? {
-            invitationId: row.invitation_id,
-            email: row.invited_email,
-            role: row.invited_role,
-            recordedAt,
-            source: row.invitation_source,
-          }
-        : null,
-    approval:
-      row.approval_status && decidedAt
-        ? { status: row.approval_status, actorId: row.approval_actor_id, decidedAt }
-        : null,
+    ...readAdmissionEvidence(row),
     createdAt: readIsoTimestamp(row.created_at)!,
     updatedAt: readIsoTimestamp(row.updated_at)!,
   }
@@ -86,7 +132,7 @@ export async function upsertAdmissionRow(
   userId: UserId,
   values: Record<string, unknown>,
   now: string
-): Promise<AdmissionRow> {
+): Promise<UserBound> {
   const existing = await readAdmissionRow(trx, userId)
   if (existing)
     await trx
@@ -162,7 +208,7 @@ export async function paginateAdmissions(
           .orWhere((nested) => nested.where('created_at', createdAt).where('id', '>', position.id))
       )
     }
-    const rows = (await query) as AdmissionRow[]
+    const rows = (await query) as UserBound[]
     const page = rows.slice(0, limit)
     const items: AdmissionRecord[] = []
     for (const row of page) {

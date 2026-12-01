@@ -4,7 +4,8 @@
 
 A signed-in active account can ask for review with `admission.request(input)`. The service records
 the first request timestamp. An initial undecided request emits `admission.requested` after commit.
-Repeated requests keep the original timestamp.
+Repeated requests keep the original timestamp. Requests from decided accounts leave their records
+unchanged.
 
 Use `admission.list({ actorId, status, cursor, limit })` from an owner or approver route. Derive
 `actorId` from the host's authenticated context. The package checks the actor's admission and calls
@@ -82,8 +83,14 @@ when `invitation` is omitted, it exits non-zero and points operators to `admissi
 
 Bootstrap prints a secret invitation link. Share it through a trusted channel. A later bootstrap
 replaces the pending pair. With the [invitation acceptance hook](rules-and-routes.md#record-evidence-and-clean-up-on-deletion)
-installed, the matching invitation can attach its waiting approval on acceptance. Cancelling
-bootstrap leaves the invitation usable on its ordinary terms.
+installed, the matching invitation can attach its waiting approval on acceptance. The stored
+decision retains the operator provenance and the time it was issued. A different accepted
+invitation clears the waiting approval if its companion invitation expired or was removed.
+Cancelling bootstrap leaves the invitation usable on its ordinary terms.
+
+Explicit user and operator decision methods deliver admission notifications after commit.
+Bootstrap issuance and acceptance use the waiting row and the resulting account record for
+the approval audit. Account Kit supplies the invitation lifecycle notifications.
 
 After a committed failure, inspect the stored record before retrying. See
 [error and recovery semantics](../reference/admission.md#handle-failures).

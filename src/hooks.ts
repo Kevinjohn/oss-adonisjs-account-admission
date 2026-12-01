@@ -1,7 +1,10 @@
+import app from '@adonisjs/core/services/app'
 import { sqlTimestamp } from '@kevinjohn/adonisjs-account-kit/transaction'
 import type { AccountUser, Invitation, Trx } from '@kevinjohn/adonisjs-account-kit/types'
 import { DateTime } from 'luxon'
-import { admissionTable, readAdmissionRow, upsertAdmissionRow } from './store.ts'
+import { recordInviterApproval } from './decisions.ts'
+import { readAdmissionEvidence } from './domain.ts'
+import { admissionTable, readAdmissionRow, upsertAdmissionRow, type UserBound } from './store.ts'
 import type { AdmissionInvitationEvidenceOptions } from './types.ts'
 
 type InvitationAccepted = (user: AccountUser, invitation: Invitation, trx: Trx) => Promise<void>
@@ -11,10 +14,10 @@ type InvitationAccepted = (user: AccountUser, invitation: Invitation, trx: Trx) 
  * runs `next`. A throwing `next` rolls back the evidence and the account together. Evidence already
  * on the account is kept: the first invitation is the history.
  *
- * With `{ approve: true }`, an account without an approval decision is also approved, with the
- * inviter as the approver, when the inviter's own approval stands. Anyone who can invite can then
- * admit; leave it off where inviting and approving are separate duties. On PostgreSQL the approval
- * locks the inviter's user row, so acceptance can rarely fail with a deadlock; retry it.
+ * With `{ approve: true }`, also approve an account without a decision when the locked inviter
+ * meets admission requirements and the approval policy allows the decision. Account Kit already
+ * owns the acceptance and subject locks, so concurrent account changes can cause a PostgreSQL
+ * deadlock; retry acceptance.
  *
  * @example
  * ```ts
@@ -42,44 +45,63 @@ export function withInvitationEvidence(
   return async (user, invitation, trx) => {
     const existing = await readAdmissionRow(trx, user.id)
     const now = sqlTimestamp(trx, DateTime.utc())
-    if (!existing || existing.invitation_recorded_at === null) {
-      const evidence = {
-        invitation_id: invitation.id,
-        invited_email: invitation.email,
-        invited_role: invitation.role,
-        invitation_source: 'invitation',
-        invitation_recorded_at: now,
-      }
-      // Only the invitation the bootstrap issued claims the approval waiting for its address.
-      const attached =
-        !existing &&
-        Number(
-          await trx
-            .from(admissionTable)
-            .where('bootstrap_email', invitation.email)
-            .where('invitation_id', invitation.id)
-            .whereNull('user_id')
-            .update({ ...evidence, user_id: user.id, bootstrap_email: null, updated_at: now })
-        ) > 0
-      if (!attached) await upsertAdmissionRow(trx, user.id, evidence, now)
+    const evidence = {
+      invitation_id: invitation.id,
+      invited_email: invitation.email,
+      invited_role: invitation.role,
+      invitation_source: 'invitation' as const,
+      invitation_recorded_at: now,
     }
-    // The row exists now. A recorded decision, including a refusal, is never replaced. Only an
-    // inviter whose own approval stands can approve: a revoked inviter's pending invitations, and
-    // ones kept after the inviter was deleted (null), leave the account waiting.
-    if (approve && invitation.inviterId !== null && (await inviterApproved(trx, invitation)))
-      await trx.from(admissionTable).where('user_id', user.id).whereNull('approval_status').update({
-        approval_status: 'approved',
-        approval_actor_id: invitation.inviterId,
-        approval_decided_at: now,
-        updated_at: now,
-      })
+    const bootstrapClaimed = await claimBootstrap(trx, user, invitation, existing, evidence, now)
+    if (!bootstrapClaimed) {
+      if (!readAdmissionEvidence(existing).invitation)
+        await upsertAdmissionRow(trx, user.id, evidence, now)
+      if (approve && invitation.inviterId !== null && !existing?.approval_status) {
+        const admission = await app.container.make('admission')
+        await admission[recordInviterApproval](user, trx, invitation.inviterId)
+      }
+    }
     if (next) await next(user, invitation, trx)
   }
 }
 
-async function inviterApproved(trx: Trx, { inviterId }: Invitation): Promise<boolean> {
-  const row = await readAdmissionRow(trx, inviterId!)
-  return row?.approval_status === 'approved'
+/** Bind only the consumed operator invitation; discard stale grants for the accepted address. */
+async function claimBootstrap(
+  trx: Trx,
+  user: AccountUser,
+  invitation: Invitation,
+  existing: UserBound | null,
+  evidence: Record<string, unknown>,
+  now: string
+): Promise<boolean> {
+  const waiting = () =>
+    trx.from(admissionTable).where('bootstrap_email', invitation.email).whereNull('user_id')
+  if (invitation.scope === null && invitation.inviterId === null) {
+    const matching = waiting().where('invitation_id', invitation.id)
+    if (existing) await matching.delete()
+    else if (
+      Number(
+        await matching.update({
+          ...evidence,
+          user_id: user.id,
+          bootstrap_email: null,
+          updated_at: now,
+        })
+      ) > 0
+    )
+      return true
+  }
+  await waiting()
+    .whereNot('invitation_id', invitation.id)
+    .whereNotExists((query) =>
+      query
+        .from('account_invitations')
+        .whereColumn('account_invitations.id', 'account_admissions.invitation_id')
+        .whereColumn('account_invitations.email', 'account_admissions.bootstrap_email')
+        .where('expires_at', '>', now)
+    )
+    .delete()
+  return false
 }
 
 type AccountDeleting = (user: AccountUser, trx: Trx) => Promise<void>

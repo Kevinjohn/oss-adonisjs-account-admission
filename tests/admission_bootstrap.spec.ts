@@ -60,6 +60,8 @@ test.group('admission bootstrap', (group) => {
       ['invitation', 'owner', 'approved', null]
     )
     assert.isNull(row.bootstrap_email)
+    assert.equal(row.approval_actor_kind, 'operator')
+    assert.deepEqual(row.approval_decided_at, pending.approval_decided_at)
     assert.lengthOf(await waiting(), 0)
     assert.lengthOf(await kit.db.from('account_admissions'), 1)
   })
@@ -91,6 +93,52 @@ test.group('admission bootstrap', (group) => {
       evidence(member, operatorInvitation('boss@example.test', null, issued.invitation.id), trx)
     )
     assert.isTrue(await admission.isAdmitted(member.id))
+    assert.lengthOf(await waiting(), 0)
+  })
+
+  test('drops waiting approval after a different operator invitation supersedes it', async ({
+    assert,
+  }) => {
+    const { account, admission } = await setup()
+    const email = 'jessica.cruz@example.test'
+    const initial = await admission.operator.bootstrap({ email, role: 'owner' })
+    const replacement = await account.operator.invite({ email, role: 'member', deliver: 'print' })
+    assert.notEqual(initial.invitation.id, replacement.invitation.id)
+    const user = await account.invitations.accept({
+      token: tokenFrom(replacement.url),
+      password: 'ownerPassword1',
+    })
+    const record = await admission.record(user.id)
+    assert.isNull(record?.approval)
+    assert.lengthOf(await waiting(), 0)
+  })
+
+  test('drops expired waiting approval when a fresh scoped invitation is accepted', async ({
+    assert,
+  }) => {
+    const { account, admission, recorder } = await setup()
+    const email = 'guy.gardner@example.test'
+    const inviter = await insertUser(kit, { email: 'john.stewart@example.test' })
+    const issued = await admission.operator.bootstrap({ email, role: 'owner' })
+    await kit.db
+      .from('account_invitations')
+      .where('id', issued.invitation.id)
+      .update({
+        expires_at: dbTime(kit, DateTime.utc().minus({ days: 1 })),
+      })
+    const scoped = await account.invitations.send({
+      actorId: inviter.id,
+      email,
+      role: 'member',
+      scope: 'corps',
+    })
+    const user = await account.invitations.accept({
+      token: tokenFrom(recorder.calls.at(-1)!.args[1]),
+      password: 'ownerPassword1',
+    })
+    const record = await admission.record(user.id)
+    assert.equal(record?.invitation?.invitationId, scoped.id)
+    assert.isNull(record?.approval)
     assert.lengthOf(await waiting(), 0)
   })
 

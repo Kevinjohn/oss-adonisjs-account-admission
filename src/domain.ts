@@ -1,7 +1,8 @@
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import type { AccountUser } from '@kevinjohn/adonisjs-account-kit/types'
-import type { AdmissionRow } from './store.ts'
-import type { AdmissionDecision, ResolvedAdmissionConfig } from './types.ts'
+import { readIsoTimestamp } from '@kevinjohn/adonisjs-account-kit/transaction'
+import type { UserBound } from './store.ts'
+import type { AdmissionDecision, AdmissionRecord, ResolvedAdmissionConfig } from './types.ts'
 
 const MAX_RAW_EMAIL_LENGTH = 512
 
@@ -58,12 +59,54 @@ export function isDomainAllowed(
   )
 }
 
+function readInvitationEvidence(row: UserBound): AdmissionRecord['invitation'] {
+  const recordedAt = readIsoTimestamp(row.invitation_recorded_at)
+  if (!recordedAt || typeof row.invited_email !== 'string') return null
+
+  if (row.invitation_source === 'invitation') {
+    if (row.invitation_id === null || typeof row.invited_role !== 'string') return null
+  } else if (row.invitation_source !== 'operator' || row.invitation_id !== null) return null
+
+  return {
+    invitationId: row.invitation_id,
+    email: row.invited_email,
+    role: row.invited_role,
+    recordedAt,
+    source: row.invitation_source,
+  }
+}
+
+function readApprovalEvidence(row: UserBound): AdmissionRecord['approval'] {
+  const decidedAt = readIsoTimestamp(row.approval_decided_at)
+  if (!row.approval_status || !decidedAt) return null
+
+  const decision = { status: row.approval_status, decidedAt }
+  if (row.approval_actor_kind === 'user')
+    return { ...decision, actorKind: 'user', actorId: row.approval_actor_id }
+  if (row.approval_actor_kind === 'operator' && row.approval_actor_id === null)
+    return { ...decision, actorKind: 'operator', actorId: null }
+  return null
+}
+
+/** Read the same invitation and approval evidence for records and admission checks. */
+export function readAdmissionEvidence(
+  row: UserBound | null
+): Pick<AdmissionRecord, 'requestedAt' | 'invitation' | 'approval'> {
+  if (!row) return { requestedAt: null, invitation: null, approval: null }
+  return {
+    requestedAt: readIsoTimestamp(row.requested_at),
+    invitation: readInvitationEvidence(row),
+    approval: readApprovalEvidence(row),
+  }
+}
+
 /** Every enabled requirement against the stored state. Nothing is cached. */
 export function evaluateAdmission(
   config: ResolvedAdmissionConfig,
   user: AccountUser,
-  row: AdmissionRow | null
+  row: UserBound | null
 ): AdmissionDecision {
+  const { invitation, approval, requestedAt } = readAdmissionEvidence(row)
   const requirements: AdmissionDecision['requirements'] = {}
   if (config.domain) {
     if (user.emailVerifiedAt === null || user.unverifiedEmail === user.email)
@@ -76,18 +119,18 @@ export function evaluateAdmission(
           : { met: false, reason: 'not_allowed' }
     }
   }
-  if (config.invitation?.required)
-    requirements.invitation = { met: Boolean(row && row.invitation_recorded_at !== null) }
+  if (config.invitation?.required) requirements.invitation = { met: invitation !== null }
   if (config.approval) {
-    const status = row?.approval_status ?? 'pending'
+    const status = approval?.status ?? 'pending'
     requirements.approval = {
       met: status === 'approved',
       status,
-      requested: Boolean(row && row.requested_at !== null),
+      requested: requestedAt !== null,
     }
   }
+  const enabled = Object.values(requirements)
   return {
-    admitted: Object.values(requirements).every((requirement) => requirement.met),
+    admitted: enabled.length > 0 && enabled.every((requirement) => requirement.met),
     requirements,
   }
 }

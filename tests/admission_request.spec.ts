@@ -43,18 +43,28 @@ test.group('admission request', (group) => {
     })
   })
 
-  test('keeps an earlier decision and adds the request to an existing row', async ({ assert }) => {
-    const { admission } = await makeAdmission(
-      kit,
-      { approval: { required: true, authorize: allowDecisions } },
-      { authentication }
-    )
-    const person = await insertUser(kit)
-    await writeAdmissionRow(kit, person.id, { approval: 'rejected' })
-    const record = await admission.request({ userId: person.id, revision: null })
-    assert.isNotNull(record.requestedAt)
-    assert.equal(record.approval?.status, 'rejected')
-  })
+  for (const status of ['approved', 'rejected', 'revoked'] as const) {
+    test(`request leaves the ${status} row untouched`, async ({ assert }) => {
+      const events: AdmissionNotification[] = []
+      const { admission } = await makeAdmission(
+        kit,
+        {
+          approval: { required: true, authorize: allowDecisions },
+          onEvent: async (event) => void events.push(event),
+        },
+        { authentication }
+      )
+      const person = await insertUser(kit, { email: 'diana.prince@example.test' })
+      await writeAdmissionRow(kit, person.id, { approval: status })
+      const before = await admission.record(person.id)
+      assert.exists(before)
+      const record = await admission.request({ userId: person.id, revision: null })
+      assert.isNull(record.requestedAt)
+      assert.deepEqual(record, before)
+      assert.deepEqual(await admission.record(person.id), before)
+      assert.deepEqual(events, [])
+    })
+  }
 
   test('refuses an unconfirmed account and an invalid credential without writing', async ({
     assert,

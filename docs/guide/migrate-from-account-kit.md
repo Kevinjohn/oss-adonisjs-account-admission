@@ -1,7 +1,12 @@
 # Move from Account Kit's bundled admission
 
-The standalone package uses the existing `account_admissions` schema. Keep the table, rows and
-applied migration. Upgrade Account Kit and Account Admission together using the pair in
+The standalone package uses the same `account_admissions` table. Its generated schema adds
+`approval_actor_kind` and row integrity checks. For a fresh database, apply the current generated
+migration. For a database that has already applied the bundled migration, keep its migration
+history and add an application migration that reconciles the table with the current schema.
+Use the application's audit history to classify decisions with a null approver ID as either an
+operator decision or a user decision whose approver was deleted. The old row alone is ambiguous.
+Upgrade Account Kit and Account Admission together using the pair in
 [Getting started](getting-started.md).
 
 1. Replace Account Kit's admission provider with
