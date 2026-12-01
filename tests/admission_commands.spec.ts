@@ -118,6 +118,8 @@ test.group('admission runtime commands', (group) => {
     assert.equal(refused.exitCode, 1)
     assert.equal(refused.failure, 'E_ADMISSION_INVITATION_DISABLED')
     assert.instanceOf(refused.error, E_ADMISSION_INVITATION_DISABLED)
+    assert.instanceOf(refused.error, InvalidArgumentsException)
+    assert.propertyVal(refused.error, 'status', 500)
     assert.lengthOf(disabled.stdout(), 0)
     assert.lengthOf(disabled.stderr(), 1)
     assert.include(disabled.stderr()[0].message, 'E_ADMISSION_INVITATION_DISABLED')

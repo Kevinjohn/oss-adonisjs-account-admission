@@ -51,6 +51,9 @@ if (process.env.TEST_BUILT_EXPORTS === '1')
       'code',
       'E_ADMISSION_INVITATION_DISABLED'
     )
+    expectTypeOf<
+      ConstructorParameters<typeof errors.E_ADMISSION_INVITATION_DISABLED>
+    >().toEqualTypeOf<[]>()
     expectTypeOf<Root.AdmissionConfig>().toEqualTypeOf<Types.AdmissionConfig>()
     expectTypeOf<Root.AdmissionDecision>().toEqualTypeOf<Types.AdmissionDecision>()
     expectTypeOf<Root.AdmissionActorInput>().toEqualTypeOf<Types.AdmissionActorInput>()

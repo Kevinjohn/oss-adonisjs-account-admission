@@ -341,17 +341,20 @@ test.group('admission decisions', (group) => {
     const subject = await insertUser(kit, { email: 'iceman@xmen.test' })
     await writeAdmissionRow(kit, subject.id, { requested: true })
     const { admission } = await makeAdmission(kit, approvalOnly)
+    let actorIdReads = 0
     class ApproverInput {
       credential = 'live' as const
       userId = subject.id
       status = 'pending' as const
 
       get actorId() {
+        actorIdReads++
         return actor.id
       }
 
       async current() {
-        return actor.id
+        assert.equal(actorIdReads, 1)
+        return this.actorId
       }
     }
 
@@ -361,8 +364,11 @@ test.group('admission decisions', (group) => {
       page.items.map(({ userId }) => userId),
       [subject.id]
     )
+    assert.equal(actorIdReads, 2)
+    actorIdReads = 0
     const record = await admission.approve(input)
     assert.equal(record.approval?.status, 'approved')
+    assert.equal(actorIdReads, 2)
   })
 
   test('a decision keeps the actor and subject it locked at entry', async ({ assert }) => {

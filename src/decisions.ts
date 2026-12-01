@@ -2,7 +2,7 @@ import { sqlTimestamp, TransactionManager } from '@kevinjohn/adonisjs-account-ki
 import type { AccountUser, Trx, UserId } from '@kevinjohn/adonisjs-account-kit/types'
 import { DateTime } from 'luxon'
 import { randomUUID } from 'node:crypto'
-import { verifyActorCredential } from './actor_credential.ts'
+import { captureActorCredential } from './actor_credential.ts'
 import { evaluateAdmission, requireApproval } from './domain.ts'
 import {
   E_ADMISSION_CONFLICT,
@@ -108,9 +108,11 @@ export async function approveFromInvitation(
  */
 export async function decideAdmission(
   deps: AdmissionDependencies,
-  { actorId, userId, credential, current }: AdmissionActorInput & { userId: UserId },
+  input: AdmissionActorInput & { userId: UserId },
   transition: AdmissionTransition
 ): Promise<AdmissionRecord> {
+  const { actorId, verifyActorCredential } = captureActorCredential(input)
+  const { userId } = input
   const { authorize } = requireApproval(deps.config)
   const { users } = deps.kit
   const operationId = randomUUID()
@@ -126,7 +128,7 @@ export async function decideAdmission(
           [String(actorId), actorId],
         ])
         for (const id of [...locks.keys()].sort()) await users.lock(trx, locks.get(id)!)
-        await verifyActorCredential({ actorId, credential, current }, trx)
+        await verifyActorCredential(trx)
         const actor = await requireDecidingActor(deps, { actorId, userId }, authorize, trx)
         const subject = await users.findById(userId, trx)
         if (!subject) throw new E_ADMISSION_USER_NOT_FOUND()

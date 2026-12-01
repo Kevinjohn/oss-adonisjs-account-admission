@@ -7,7 +7,7 @@ import {
 } from '@kevinjohn/adonisjs-account-kit/transaction'
 import type { Trx, UserId } from '@kevinjohn/adonisjs-account-kit/types'
 import { DateTime } from 'luxon'
-import { verifyActorCredential } from './actor_credential.ts'
+import { captureActorCredential } from './actor_credential.ts'
 import { evaluateAdmission, readAdmissionEvidence, requireApproval } from './domain.ts'
 import {
   E_ADMISSION_FORBIDDEN,
@@ -163,19 +163,14 @@ const statuses: readonly AdmissionApprovalStatus[] = ['pending', 'approved', 're
  */
 export async function paginateAdmissions(
   deps: AdmissionDependencies,
-  {
-    actorId,
-    credential,
-    current,
-    cursor,
-    status,
-    limit: requestedLimit,
-  }: AdmissionActorInput & {
+  input: AdmissionActorInput & {
     status?: AdmissionApprovalStatus
     cursor?: string
     limit?: number
   }
 ): Promise<AdmissionPage> {
+  const { actorId, verifyActorCredential } = captureActorCredential(input)
+  const { cursor, status, limit: requestedLimit } = input
   const { authorize } = requireApproval(deps.config)
   const limit = requestedLimit ?? 25
   if (!Number.isInteger(limit) || limit < 1 || limit > 100)
@@ -186,7 +181,7 @@ export async function paginateAdmissions(
   const { users } = deps.kit
   return new TransactionManager(deps.db).run(async (trx) => {
     await users.lock(trx, actorId)
-    await verifyActorCredential({ actorId, credential, current }, trx)
+    await verifyActorCredential(trx)
     const actor = await users.findById(actorId, trx)
     if (!actor) throw new E_ADMISSION_UNKNOWN_ACTOR()
     const actorRow = await readAdmissionRow(trx, actor.id)

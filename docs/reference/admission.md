@@ -24,10 +24,11 @@ All import paths below are relative to `@kevinjohn/adonisjs-account-admission`.
 
 Use the caller's transaction for reads when they must see uncommitted changes. The lookup helpers
 do not authenticate a request. Application decision and list callbacks receive `context.trx` and
-must return exactly `true` to permit the action. Decision policies receive the requested user ID
-before the subject is loaded. Pass `credential: 'live'` and `current` to revalidate the actor's
-credential in the operation's transaction. Use that transaction for reads from each callback.
-Avoid nested Account Kit operations that open another transaction.
+must return exactly `true` to permit the action. Admission resolves and locks canonical accounts
+and checks for self-decisions before calling the decision policy with the original requested ID.
+It reports a missing subject only to an authorized actor. Pass `credential: 'live'` and `current`
+to revalidate the actor's credential in the operation's transaction. Use that transaction for
+reads from each callback. Avoid nested Account Kit operations that open another transaction.
 
 ## Handle failures
 

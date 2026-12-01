@@ -34,18 +34,16 @@ flowchart TD
 flowchart TD
   A["AccountAdmission.revoke"] --> B["decideAdmission captures inputs and requires approval"]
   B -->|Approval disabled| N["Throw InvalidArgumentsException"]
-  B --> C["Lock actor and requested target in string ID order"]
+  B --> C["Resolve canonical IDs and lock the accounts in string ID order"]
   C --> D["verifyActorCredential revalidates live credentials in the transaction"]
   D -->|Invalid or mismatched| X["Throw E_ADMISSION_FORBIDDEN"]
   D --> E["Load actor and check admission and self-decision"]
   E -->|Unknown actor| U["Throw InvalidArgumentsException"]
   E -->|Not admitted or self-decision| X
-  E --> F["Call authorize.decide with actor, requested userId and trx context"]
-  F -->|Denied| X
-  F -->|Allowed| G["Load target with users.findById"]
-  G -->|Missing target| M["Throw InvalidArgumentsException with User not found"]
-  G -->|Same account| X
-  G --> H["applyTransition checks current state and writes revoked"]
+  E --> F["Read target under its lock, check for self-decision and call authorize.decide with requested userId"]
+  F -->|Denied or same account| X
+  F -->|Allowed, missing target| M["Throw InvalidArgumentsException with User not found"]
+  F -->|Allowed, target exists| H["applyTransition checks current state and writes revoked"]
   H -->|Invalid transition| Y["Throw E_ADMISSION_CONFLICT"]
   H --> I["Commit and offer admission.revoked to onEvent"]
   I --> J["Return the updated record"]

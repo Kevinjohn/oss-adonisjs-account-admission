@@ -61,6 +61,10 @@ class AdmissionInvitationDisabledException extends InvalidArgumentsException {
   static code = 'E_ADMISSION_INVITATION_DISABLED'
   static message =
     'This installation does not use invitation evidence. Run admission:approve to admit a waiting account.'
+
+  constructor() {
+    super(AdmissionInvitationDisabledException.message)
+  }
 }
 
 /** Failures observed after an admission transaction committed. */
