@@ -117,10 +117,10 @@ export interface AdmissionMiddlewareOptions {
   guard?: AdmissionGuard
 }
 
-/** Every configured requirement must be met. Configure at least one. */
+/** Every configured requirement must be met. Configure at least one required rule. */
 export interface AdmissionConfig {
   domains?: AdmissionDomainConfig
-  invitation?: { required: true }
+  invitation?: { required: boolean }
   approval?: { required: true; authorize: AdmissionAuthorizeCallbacks }
   /** Builds the middleware guard when the configuration resolves. */
   guard?: (app: ApplicationService) => AdmissionGuard | Promise<AdmissionGuard>
@@ -131,7 +131,7 @@ export interface AdmissionConfig {
 /** Configuration validated for use by the admission service. */
 export interface ResolvedAdmissionConfig {
   domain: { allowed: readonly string[]; includeSubdomains: boolean } | null
-  invitation: boolean
+  invitation: { required: boolean } | null
   approval: { authorize: AdmissionAuthorizeCallbacks } | null
   guard?: AdmissionGuard
   onEvent?: (notification: AdmissionNotification) => Promise<void>

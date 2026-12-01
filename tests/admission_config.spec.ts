@@ -14,7 +14,13 @@ const invitation = { required: true } as const
 
 test.group('admission config', () => {
   test('requires a configuration object with at least one requirement', async ({ assert }) => {
-    for (const config of [{}, { onEvent: async () => {} }, null, []])
+    for (const config of [
+      {},
+      { onEvent: async () => {} },
+      { invitation: { required: false } },
+      null,
+      [],
+    ])
       await assert.rejects(() => resolve(config), InvalidArgumentsException)
   })
 
@@ -35,7 +41,7 @@ test.group('admission config', () => {
   }) => {
     assert.deepEqual(await resolve({ invitation }), {
       domain: null,
-      invitation: true,
+      invitation: { required: true },
       approval: null,
     })
     const allowed = ['example.com', 'mail.example.org']
@@ -48,8 +54,13 @@ test.group('admission config', () => {
       allowed: ['example.com', 'mail.example.org'],
       includeSubdomains: true,
     })
-    assert.isFalse(resolved!.invitation)
+    assert.isNull(resolved!.invitation)
     assert.equal(resolved!.approval?.authorize, allowDecisions)
+    const optionalInvitation = await resolve({
+      invitation: { required: false },
+      approval: { required: true, authorize: allowDecisions },
+    })
+    assert.deepEqual(optionalInvitation!.invitation, { required: false })
     const exact = await resolve({ domains: { allowed: ['example.com'] } })
     assert.isFalse(exact!.domain!.includeSubdomains)
   })
@@ -92,13 +103,13 @@ test.group('admission config', () => {
   test('requires an explicit required flag to enable invitation and approval', async ({
     assert,
   }) => {
-    for (const invalid of [null, {}, { required: false }]) {
+    for (const invalid of [null, {}, { required: 'yes' }])
       await assert.rejects(() => resolve({ invitation: invalid }), /invitation must be/)
+    for (const invalid of [null, {}, { required: false }])
       await assert.rejects(
         () => resolve({ approval: invalid }),
         /approval must have required: true/
       )
-    }
   })
 
   test('requires both approval callbacks', async ({ assert }) => {

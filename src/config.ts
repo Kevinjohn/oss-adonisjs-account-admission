@@ -20,8 +20,6 @@ export async function resolveAdmissionConfig(
   if (!isObject(config)) fail('config must be an object')
   if ('domain' in config) fail('rename the legacy "domain" configuration key to "domains"')
   const { domains, invitation, approval, onEvent, guard } = config
-  if (domains === undefined && invitation === undefined && approval === undefined)
-    fail('config needs at least one of domains, invitation or approval')
 
   let resolvedDomain: ResolvedAdmissionConfig['domain'] = null
   if (domains !== undefined) {
@@ -39,8 +37,18 @@ export async function resolveAdmissionConfig(
     }
   }
 
-  if (invitation !== undefined && (!isObject(invitation) || invitation.required !== true))
-    fail('invitation must be { required: true }; omit it to disable')
+  if (
+    invitation !== undefined &&
+    (!isObject(invitation) || typeof invitation.required !== 'boolean')
+  )
+    fail('invitation must be { required: boolean }; omit it to disable')
+  const resolvedInvitation: ResolvedAdmissionConfig['invitation'] =
+    invitation === undefined ? null : { required: invitation.required }
+
+  if (domains === undefined && resolvedInvitation?.required !== true && approval === undefined)
+    fail(
+      'config needs at least one requirement: domains, invitation: { required: true } or approval'
+    )
 
   let resolvedApproval: ResolvedAdmissionConfig['approval'] = null
   if (approval !== undefined) {
@@ -71,7 +79,7 @@ export async function resolveAdmissionConfig(
 
   return {
     domain: resolvedDomain,
-    invitation: invitation !== undefined,
+    invitation: resolvedInvitation,
     approval: resolvedApproval,
     ...(onEvent === undefined ? {} : { onEvent }),
     ...(resolvedGuard === undefined ? {} : { guard: resolvedGuard }),

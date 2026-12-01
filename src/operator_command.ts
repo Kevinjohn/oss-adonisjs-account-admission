@@ -4,6 +4,7 @@ import { E_ACCOUNT_KIT } from '@kevinjohn/adonisjs-account-kit/errors'
 import type { OperatorInviteResult } from '@kevinjohn/adonisjs-account-kit/types'
 import type { AccountAdmission } from './service.ts'
 import { E_ADMISSION, E_ADMISSION_CONFLICT } from './errors.ts'
+import { INVITATION_DISABLED_MESSAGE } from './operator.ts'
 
 type OperatorCommand = BaseCommand & { failure: string | null }
 
@@ -49,7 +50,9 @@ export function completeOperatorCommand(command: OperatorCommand): boolean {
   const message =
     error instanceof E_ADMISSION_CONFLICT && error.reason === 'bootstrap_approval_changed'
       ? 'Bootstrap approval was replaced or cancelled. Run bootstrap again.'
-      : failureMessages[diagnosticCode]
+      : error instanceof InvalidArgumentsException && error.message === INVITATION_DISABLED_MESSAGE
+        ? INVITATION_DISABLED_MESSAGE
+        : failureMessages[diagnosticCode]
   command.logger.error(`${diagnosticCode}: ${message}`)
   command.failure = code
   return true

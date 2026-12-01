@@ -86,6 +86,39 @@ test.group('admission runtime commands', (group) => {
     assert.include(stderr()[2].message, 'E_INVALID_ARGUMENTS_EXCEPTION')
   })
 
+  test('grant-invitation works with optional invitation evidence and refuses clearly when omitted', async ({
+    assert,
+  }) => {
+    const person = await insertUser(kit, { email: 'optional@example.test' })
+    const optional = await kernelFor({
+      domains: { allowed: ['example.test'] },
+      invitation: { required: false },
+    })
+    const granted = await optional.kernel.exec<typeof GrantInvitationEvidence>(
+      'admission:grant-invitation',
+      ['optional@example.test', '--role=member']
+    )
+    assert.equal(granted.exitCode ?? 0, 0)
+    assert.deepEqual(
+      optional.stdout().map((entry) => JSON.parse(entry.message)),
+      [{ result: 'granted', userId: person.id, email: person.email, role: 'member' }]
+    )
+    assert.lengthOf(optional.stderr(), 0)
+
+    const disabled = await kernelFor({ domains: { allowed: ['example.test'] } })
+    const refused = await disabled.kernel.exec<typeof GrantInvitationEvidence>(
+      'admission:grant-invitation',
+      ['optional@example.test']
+    )
+    assert.equal(refused.exitCode, 1)
+    assert.equal(refused.failure, 'E_INVALID_ARGUMENTS_EXCEPTION')
+    assert.instanceOf(refused.error, InvalidArgumentsException)
+    assert.lengthOf(disabled.stdout(), 0)
+    assert.lengthOf(disabled.stderr(), 1)
+    assert.include(disabled.stderr()[0].message, 'does not use invitation evidence')
+    assert.include(disabled.stderr()[0].message, 'admission:approve')
+  })
+
   test('approve exposes a committed observer error and reports the saved change', async ({
     assert,
   }) => {

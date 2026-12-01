@@ -20,7 +20,8 @@ export default defineConfig({
   // domains: { allowed: ['example.com'], includeSubdomains: false },
 
   /**
-   * Admit only people with invitation evidence. Omit to disable.
+   * Record invitation evidence. Use required: true to gate admission on it, or required: false for
+   * optional evidence. Omit to disable.
    */
   // invitation: { required: true },
 

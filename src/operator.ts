@@ -64,6 +64,9 @@ export async function applyOperatorDecision(
   )
 }
 
+export const INVITATION_DISABLED_MESSAGE =
+  'This installation does not use invitation evidence. Run admission:approve to admit a waiting account.'
+
 /**
  * Record operator invitation evidence for an existing account. `role` is stored on the record
  * only; it grants nothing. Refuses an account that already has evidence.
@@ -74,8 +77,7 @@ export async function grantOperatorInvitation(
   deps: AdmissionDependencies,
   input: { email: string; role?: string }
 ): Promise<AdmissionRecord> {
-  if (!deps.config.invitation)
-    throw new InvalidArgumentsException('Admission invitation is disabled')
+  if (!deps.config.invitation) throw new InvalidArgumentsException(INVITATION_DISABLED_MESSAGE)
   if (input.role !== undefined) requireRole(input.role)
   const operationId = randomUUID()
   return withAdmissionEvent(

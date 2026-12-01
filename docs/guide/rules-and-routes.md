@@ -10,11 +10,11 @@ Export `defineConfig(rules)` from `config/admission.ts`. You can also pass an as
 receiving the booted application, for example to resolve services for policy callbacks. Configure
 at least one requirement. Every configured requirement must pass.
 
-| Setting                                                     | What it checks                                                                                                         |
-| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `domains: { allowed, includeSubdomains? }`                  | A confirmed address on an allowed lowercase ASCII domain. Supply a non-empty list. Subdomains are excluded by default. |
-| `invitation: { required: true }`                            | Invitation evidence recorded for the account by the acceptance hook or the operator grant.                             |
-| `approval: { required: true, authorize: { decide, list } }` | A recorded approval. Both policy callbacks must be supplied.                                                           |
+| Setting                                                     | What it checks                                                                                                                                                                        |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `domains: { allowed, includeSubdomains? }`                  | A confirmed address on an allowed lowercase ASCII domain. Supply a non-empty list. Subdomains are excluded by default.                                                                |
+| `invitation: { required: boolean }`                         | Invitation evidence recorded by the acceptance hook or operator grant. `required: true` gates admission; `required: false` records optional evidence alongside another required rule. |
+| `approval: { required: true, authorize: { decide, list } }` | A recorded approval. Both policy callbacks must be supplied.                                                                                                                          |
 
 Omit a requirement to disable it. For an approval decision or list request, the actor must already
 meet the configured admission rules, and the corresponding callback must return exactly `true`.
