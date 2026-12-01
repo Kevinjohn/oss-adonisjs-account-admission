@@ -159,16 +159,18 @@ export async function bootstrapOperatorInvitation(
   if (!pending)
     throw new E_ADMISSION_CONFLICT(
       'bootstrap_approval_changed',
-      'Bootstrap approval was replaced or cancelled. Run bootstrap again.'
+      'Bootstrap approval was replaced or cancelled. Run bootstrap again.',
+      issued.fault === undefined ? undefined : { cause: issued.fault }
     )
   return issued
 }
 
-/** Delete the waiting approval for `email`. Returns whether there was one. */
+/** Delete the waiting approval for `email`. The Account Kit invitation remains usable. */
 export async function cancelBootstrap(
   deps: AdmissionDependencies,
   email: unknown
 ): Promise<boolean> {
+  requireApproval(deps.config)
   const deleted = await deps.db
     .from(admissionTable)
     .where('bootstrap_email', requireEmail(email))

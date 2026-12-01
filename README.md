@@ -94,7 +94,8 @@ See the [approval route examples and policy migration](docs/guide/approval-opera
 
 - **Ace commands**: `admission:approve <email>`, `admission:revoke <email>`,
   `admission:grant-invitation <email> [--role <role>]`, `admission:bootstrap <email> [--role <role>]`
-  (role defaults to `owner`; `--cancel` removes only the waiting approval).
+  (role defaults to `owner`). Bootstrap and `--cancel` require approval to be enabled.
+  `--cancel` removes the waiting approval and leaves the invitation usable.
   `admission:grant-invitation` requires `invitation` in `config/admission.ts` (`{ required: true }`
   to gate admission on evidence, or `{ required: false }` to record optional evidence alongside
   another required rule). When `invitation` is omitted, the command exits non-zero and directs
@@ -103,9 +104,11 @@ See the [approval route examples and policy migration](docs/guide/approval-opera
   decision/list), `E_ADMISSION_USER_NOT_FOUND` (404, missing subject), `E_ADMISSION_UNKNOWN_ACTOR`
   (422, missing actor), `E_ADMISSION_INVALID_LIST_QUERY` (422, invalid status, limit or cursor),
   `E_ADMISSION_CONFLICT` (409, invalid state transition), `E_ADMISSION_POST_COMMIT` (500, change
-  already committed — inspect state before retrying).
+  already committed). Inspect state before retrying and see the
+  [tagged follow-up cause](docs/reference/admission.md#handle-failures).
 - **Testing**: `using fake = await fakeAdmission(app, { isAdmitted: async () => false })` from
-  `@kevinjohn/adonisjs-account-admission/testing`.
+  `@kevinjohn/adonisjs-account-admission/testing`. Scoped overrides also apply to calls from
+  other service methods.
 
 ## Companion ecosystem
 

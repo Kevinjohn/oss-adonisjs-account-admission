@@ -8,6 +8,7 @@ import {
   E_ACCOUNT_KIT_UNVERIFIED_EMAIL,
 } from '@kevinjohn/adonisjs-account-kit/errors'
 import { createManagedGuard } from '@kevinjohn/adonisjs-account-kit/http'
+import { defineConfig } from '../src/config.ts'
 import { E_ADMISSION_REQUIRED } from '../src/errors.ts'
 import AdmissionMiddleware, { createAdmissionMiddleware } from '../src/middleware.ts'
 import { AccountAdmission } from '../src/service.ts'
@@ -49,7 +50,7 @@ const strategies = {
 }
 
 test.group('admission gate', (group) => {
-  const kit = useAdmissionApp(group, { admissionProvider: true })
+  const kit = useAdmissionApp(group, { admission: { config: defineConfig(approvalOnly) } })
 
   const contextFor = (admission: AccountAdmission) => {
     kit.app.container.bindValue(AccountAdmission, admission)

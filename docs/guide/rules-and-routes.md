@@ -6,9 +6,10 @@ how to explain a refusal.
 
 ## Choose requirements
 
-Export `defineConfig(rules)` from `config/admission.ts`. You can also pass an async factory
-receiving the booted application, for example to resolve services for policy callbacks. Configure
-at least one requirement. Every configured requirement must pass.
+Export `defineConfig(rules)` from `config/admission.ts`. The Admission provider validates the
+rules at application boot. An async factory receives the application and can resolve registered
+services for policy callbacks. Configure at least one requirement. Every configured requirement
+must pass.
 
 | Setting                                                     | What it checks                                                                                                                                                                        |
 | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

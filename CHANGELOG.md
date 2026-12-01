@@ -9,6 +9,13 @@
 - Invitation approval checks the locked inviter's current admission and decision policy.
   Bootstrap and invitation approvals are audited in the stored record as part of acceptance.
   Decision actions check canonical account IDs for self-decisions before calling policy.
+- Bootstrap cancellation requires enabled approval and leaves the Account Kit invitation usable.
+  If a bootstrap loses its waiting approval after issue, the conflict preserves any safe
+  Account Kit follow-up fault as its cause.
+- `E_ADMISSION_POST_COMMIT.cause` distinguishes transaction cleanup failures, notification
+  failures and both together using a tagged object.
+- Admission validates its configuration at application boot. Test fakes apply to internal
+  service calls, and an `undefined` override uses the configured member.
 
 ## 0.6.0 - 2026-12-01
 

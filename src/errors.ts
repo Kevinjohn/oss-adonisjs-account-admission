@@ -26,9 +26,10 @@ class AdmissionConflictException extends AdmissionException {
 
   constructor(
     readonly reason: AdmissionConflictReason,
-    message: string
+    message: string,
+    options?: { cause?: unknown }
   ) {
-    super(message)
+    super(message, options)
   }
 }
 
@@ -56,12 +57,23 @@ class AdmissionInvalidListQueryException extends AdmissionException {
   static message = 'Invalid admission list query'
 }
 
+/** Failures observed after an admission transaction committed. */
+export type AdmissionPostCommitCause =
+  | { kind: 'transaction'; transaction: unknown }
+  | { kind: 'observer'; observer: unknown }
+  | { kind: 'transaction_and_observer'; transaction: unknown; observer: unknown }
+
 class AdmissionPostCommitException extends AdmissionException {
   static code = 'E_ADMISSION_POST_COMMIT'
   static status = 500
   static message = 'Admission change committed but a follow-up failed'
 
   readonly committed = true
+  declare readonly cause: AdmissionPostCommitCause
+
+  constructor(cause: AdmissionPostCommitCause) {
+    super(undefined, { cause })
+  }
 }
 
 /** Base exception for admission-domain errors. */
