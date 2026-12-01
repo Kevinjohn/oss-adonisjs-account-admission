@@ -264,16 +264,26 @@ test.group('admission bootstrap', (group) => {
       .update({ created_at: dbTime(kit, DateTime.utc().plus({ days: 1 })) })
     await admission.operator.bootstrap({ email: 'boss@example.test', role: 'owner' })
     const emails = (page: { items: Array<{ email: string }> }) => page.items.map((i) => i.email)
-    assert.deepEqual(emails(await admission.list({ actorId: actor.id })), [actor.email])
-    assert.deepEqual(emails(await admission.list({ actorId: actor.id, status: 'approved' })), [
+    assert.deepEqual(emails(await admission.list({ credential: 'trusted', actorId: actor.id })), [
       actor.email,
     ])
+    assert.deepEqual(
+      emails(
+        await admission.list({ credential: 'trusted', actorId: actor.id, status: 'approved' })
+      ),
+      [actor.email]
+    )
     // The waiting row is older than the account's row, yet the first page of one holds the account.
     const person = await insertUser(kit, { email: 'person@example.test' })
     await admission.operator.approve({ email: person.email })
-    const page = await admission.list({ actorId: actor.id, limit: 1 })
+    const page = await admission.list({ credential: 'trusted', actorId: actor.id, limit: 1 })
     assert.deepEqual(emails(page), [person.email])
-    const next = await admission.list({ actorId: actor.id, limit: 1, cursor: page.nextCursor! })
+    const next = await admission.list({
+      credential: 'trusted',
+      actorId: actor.id,
+      limit: 1,
+      cursor: page.nextCursor!,
+    })
     assert.deepEqual(emails(next), [actor.email])
     assert.isNull(next.nextCursor)
   })

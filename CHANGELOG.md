@@ -16,6 +16,11 @@
   failures and both together using a tagged object.
 - Admission validates its configuration at application boot. Test fakes apply to internal
   service calls, and an `undefined` override uses the configured member.
+- Approval listing skips batches of unavailable accounts and refuses missing cursor timestamps.
+- Listing and decision inputs require `credential: 'live'` with a verifier, or
+  `credential: 'trusted'` when the caller guarantees the credential throughout the operation.
+- The invitation grant command and operator API report `E_ADMISSION_INVITATION_DISABLED` when
+  invitation evidence is disabled. Configure refuses invalid Lucid config syntax before writing.
 
 ## 0.6.0 - 2026-12-01
 

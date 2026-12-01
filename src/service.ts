@@ -255,12 +255,12 @@ export class AccountAdmission {
   }
 
   /**
-   * Approves `userId` after authorizing the admitted actor. Supply `current` to revalidate the
-   * actor's credential under the account locks. The actor cannot decide their own admission.
+   * Approves `userId` after authorizing the admitted actor. A live credential is revalidated under
+   * the account locks. The actor cannot decide their own admission.
    *
    * @example
    * ```ts
-   * await admission.approve({ actorId, userId, current: verifyCredential })
+   * await admission.approve({ actorId, userId, credential: 'live', current: verifyCredential })
    * ```
    *
    * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
@@ -274,7 +274,7 @@ export class AccountAdmission {
    *
    * @example
    * ```ts
-   * await admission.reject({ actorId, userId, current: verifyCredential })
+   * await admission.reject({ actorId, userId, credential: 'live', current: verifyCredential })
    * ```
    *
    * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
@@ -289,7 +289,7 @@ export class AccountAdmission {
    *
    * @example
    * ```ts
-   * await admission.revoke({ actorId, userId, current: verifyCredential })
+   * await admission.revoke({ actorId, userId, credential: 'live', current: verifyCredential })
    * ```
    *
    * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
@@ -300,11 +300,11 @@ export class AccountAdmission {
 
   /**
    * Admission records a page at a time, after `authorize.list` allows the locked actor.
-   * Supply `current` to revalidate the actor's credential under the account lock.
+   * A live credential is revalidated under the account lock.
    *
    * @example
    * ```ts
-   * const page = await admission.list({ actorId, current: verifyCredential, status: 'pending', limit: 20 })
+   * const page = await admission.list({ actorId, credential: 'live', current: verifyCredential })
    * ```
    *
    * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.

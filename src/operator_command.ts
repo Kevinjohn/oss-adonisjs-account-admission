@@ -3,8 +3,7 @@ import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { E_ACCOUNT_KIT } from '@kevinjohn/adonisjs-account-kit/errors'
 import type { OperatorInviteResult } from '@kevinjohn/adonisjs-account-kit/types'
 import type { AccountAdmission } from './service.ts'
-import { E_ADMISSION, E_ADMISSION_CONFLICT } from './errors.ts'
-import { INVITATION_DISABLED_MESSAGE } from './operator.ts'
+import { E_ADMISSION, E_ADMISSION_CONFLICT, E_ADMISSION_INVITATION_DISABLED } from './errors.ts'
 
 type OperatorCommand = BaseCommand & { failure: string | null }
 
@@ -29,6 +28,7 @@ export function writeResult(command: BaseCommand, value: Record<string, unknown>
 const failureMessages: Record<string, string> = {
   E_ADMISSION_CONFLICT: 'The current admission record does not allow this operation',
   E_ADMISSION_USER_NOT_FOUND: 'User not found',
+  E_ADMISSION_INVITATION_DISABLED: E_ADMISSION_INVITATION_DISABLED.message,
   E_ADMISSION_POST_COMMIT: 'The change committed but a follow-up failed',
   E_ACCOUNT_KIT_CAPABILITY_DISABLED: 'Check that the required capability is enabled',
   E_ACCOUNT_KIT_EMAIL_ALREADY_REGISTERED: 'An account already uses that email address',
@@ -39,7 +39,7 @@ const failureMessages: Record<string, string> = {
 
 /** Report an Ace failure once without exposing an underlying observer error or link. */
 export function completeOperatorCommand(command: OperatorCommand): boolean {
-  if (command.exitCode === 0 || command.failure !== null) return false
+  if ((command.exitCode ?? 0) === 0 || command.failure !== null) return false
   const error: unknown = command.error
   const code =
     error instanceof E_ADMISSION ||
@@ -51,9 +51,7 @@ export function completeOperatorCommand(command: OperatorCommand): boolean {
   const message =
     error instanceof E_ADMISSION_CONFLICT && error.reason === 'bootstrap_approval_changed'
       ? 'Bootstrap approval was replaced or cancelled. Run bootstrap again.'
-      : error instanceof InvalidArgumentsException && error.message === INVITATION_DISABLED_MESSAGE
-        ? INVITATION_DISABLED_MESSAGE
-        : failureMessages[diagnosticCode]
+      : failureMessages[diagnosticCode]
   command.logger.error(`${diagnosticCode}: ${message}`)
   command.failure = code
   return true

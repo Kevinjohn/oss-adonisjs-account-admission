@@ -264,7 +264,7 @@ test.group('admission row integrity', (group) => {
     const subject = await insertUser(kit, { email: 'roy.harper@example.test' })
     const operatorApproved = await admission.operator.approve({ email: approver.email })
     assert.include(operatorApproved.approval, { actorId: null, actorKind: 'operator' })
-    await admission.approve({ actorId: approver.id, userId: subject.id })
+    await admission.approve({ credential: 'trusted', actorId: approver.id, userId: subject.id })
 
     await kit.db.from('users').where('id', approver.id).delete()
     const record = await admission.record(subject.id)

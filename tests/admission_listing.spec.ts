@@ -1,3 +1,4 @@
+import { RuntimeException } from '@adonisjs/core/exceptions'
 import { test } from '@japa/runner'
 import type { Trx } from '@kevinjohn/adonisjs-account-kit/types'
 import {
@@ -40,7 +41,9 @@ test.group('admission listing', (group) => {
     const { admission } = await makeAdmission(kit, approvalOnly)
     const emails = async (status?: 'pending' | 'approved' | 'rejected' | 'revoked') =>
       // eslint-disable-next-line @unicorn/no-await-expression-member -- Assert the result at the call site.
-      (await admission.list({ actorId: actor.id, status })).items.map((item) => item.email)
+      (await admission.list({ credential: 'trusted', actorId: actor.id, status })).items.map(
+        (item) => item.email
+      )
     assert.deepEqual(await emails('pending'), [people.pending.email])
     assert.deepEqual(await emails('approved'), [actor.email, people.approved.email])
     assert.deepEqual(await emails('rejected'), [people.rejected.email])
@@ -50,7 +53,8 @@ test.group('admission listing', (group) => {
       ...Object.values(people).map((person) => person.email),
     ])
     await assert.rejects(
-      () => admission.list({ actorId: actor.id, status: 'archived' as never }),
+      () =>
+        admission.list({ credential: 'trusted', actorId: actor.id, status: 'archived' as never }),
       E_ADMISSION_INVALID_LIST_QUERY
     )
   })
@@ -59,10 +63,13 @@ test.group('admission listing', (group) => {
     const actor = await insertUser(kit)
     await writeAdmissionRow(kit, actor.id, { approval: 'approved' })
     const { admission } = await makeAdmission(kit, approvalOnly)
-    assert.deepEqual(await admission.list({ actorId: actor.id, status: 'pending' }), {
-      items: [],
-      nextCursor: null,
-    })
+    assert.deepEqual(
+      await admission.list({ credential: 'trusted', actorId: actor.id, status: 'pending' }),
+      {
+        items: [],
+        nextCursor: null,
+      }
+    )
   })
 
   test('pages in creation order with a cursor and rejects a forged cursor', async ({ assert }) => {
@@ -72,7 +79,12 @@ test.group('admission listing', (group) => {
     let cursor: string | undefined
     let pages = 0
     do {
-      const page = await admission.list({ actorId: actor.id, limit: 2, cursor })
+      const page = await admission.list({
+        credential: 'trusted',
+        actorId: actor.id,
+        limit: 2,
+        cursor,
+      })
       seen.push(...page.items.map((item) => item.email))
       cursor = page.nextCursor ?? undefined
       pages++
@@ -89,15 +101,18 @@ test.group('admission listing', (group) => {
 
     for (const bad of ['nope', Buffer.from('[1,2]').toString('base64url'), 'x'.repeat(600)])
       await assert.rejects(
-        () => admission.list({ actorId: actor.id, cursor: bad }),
+        () => admission.list({ credential: 'trusted', actorId: actor.id, cursor: bad }),
         E_ADMISSION_INVALID_LIST_QUERY
       )
     for (const limit of [0, 101, 1.5])
       await assert.rejects(
-        () => admission.list({ actorId: actor.id, limit }),
+        () => admission.list({ credential: 'trusted', actorId: actor.id, limit }),
         E_ADMISSION_INVALID_LIST_QUERY
       )
-    await assert.rejects(() => admission.list({ actorId: 999_999 }), E_ADMISSION_UNKNOWN_ACTOR)
+    await assert.rejects(
+      () => admission.list({ credential: 'trusted', actorId: 999_999 }),
+      E_ADMISSION_UNKNOWN_ACTOR
+    )
   })
 
   test('requires authorize.list to return exactly true', async ({ assert }) => {
@@ -115,18 +130,30 @@ test.group('admission listing', (group) => {
         },
       },
     })
-    await assert.rejects(() => admission.list({ actorId: actor.id }), E_ADMISSION_FORBIDDEN)
+    await assert.rejects(
+      () => admission.list({ credential: 'trusted', actorId: actor.id }),
+      E_ADMISSION_FORBIDDEN
+    )
     assert.deepEqual(calls, [actor.id])
-    await assert.rejects(() => admission.list({ actorId: 999_999 }), 'Unknown actor')
+    await assert.rejects(
+      () => admission.list({ credential: 'trusted', actorId: 999_999 }),
+      'Unknown actor'
+    )
   })
 
   test('a revoked or undecided approver cannot list', async ({ assert }) => {
     const { actor } = await seed()
     const { admission } = await makeAdmission(kit, approvalOnly)
     await writeAdmissionRow(kit, actor.id, { approval: 'revoked' })
-    await assert.rejects(() => admission.list({ actorId: actor.id }), E_ADMISSION_FORBIDDEN)
+    await assert.rejects(
+      () => admission.list({ credential: 'trusted', actorId: actor.id }),
+      E_ADMISSION_FORBIDDEN
+    )
     await kit.db.from('account_admissions').where('user_id', actor.id).delete()
-    await assert.rejects(() => admission.list({ actorId: actor.id }), E_ADMISSION_FORBIDDEN)
+    await assert.rejects(
+      () => admission.list({ credential: 'trusted', actorId: actor.id }),
+      E_ADMISSION_FORBIDDEN
+    )
   })
 
   test('uses the same writer transaction for authorization and all page reads', async ({
@@ -170,7 +197,11 @@ test.group('admission listing', (group) => {
         },
       }
     )
-    const page = await admission.list({ actorId: actor.id, status: 'pending' })
+    const page = await admission.list({
+      credential: 'trusted',
+      actorId: actor.id,
+      status: 'pending',
+    })
     assert.deepEqual(
       page.items.map((item) => item.userId),
       [people.pending.id]
@@ -204,7 +235,9 @@ test.group('admission listing', (group) => {
           approval_status: 'revoked',
         })
         const result = await revocation.rawQuery('select pg_backend_pid() as id').exec()
-        const tracked = startWithBackendId(kit, () => admission.list({ actorId: actor.id }))
+        const tracked = startWithBackendId(kit, () =>
+          admission.list({ credential: 'trusted', actorId: actor.id })
+        )
         listing = tracked.operation.catch((error: unknown) => error)
         await waitForDatabaseLockWait(
           kit,
@@ -228,9 +261,14 @@ test.group('admission listing', (group) => {
       .from('account_admissions')
       .update({ created_at: dbTime(kit, '2026-01-01T00:00:00Z') })
     const { admission } = await makeAdmission(kit, approvalOnly)
-    const first = await admission.list({ actorId: actor.id, limit: 2 })
+    const first = await admission.list({ credential: 'trusted', actorId: actor.id, limit: 2 })
     assert.isString(first.nextCursor)
-    const second = await admission.list({ actorId: actor.id, limit: 2, cursor: first.nextCursor! })
+    const second = await admission.list({
+      credential: 'trusted',
+      actorId: actor.id,
+      limit: 2,
+      cursor: first.nextCursor!,
+    })
     assert.lengthOf(second.items, 2)
   })
 
@@ -247,16 +285,107 @@ test.group('admission listing', (group) => {
       },
     })
 
-    const first = await admission.list({ actorId: actor.id, limit: 2 })
+    const first = await admission.list({ credential: 'trusted', actorId: actor.id, limit: 2 })
     assert.deepEqual(
       first.items.map((item) => item.email),
       [actor.email]
     )
     assert.isString(first.nextCursor)
-    const second = await admission.list({ actorId: actor.id, limit: 2, cursor: first.nextCursor! })
+    const second = await admission.list({
+      credential: 'trusted',
+      actorId: actor.id,
+      limit: 2,
+      cursor: first.nextCursor!,
+    })
     assert.deepEqual(
       second.items.map((item) => item.email),
       [people.silent.email, people.approved.email]
+    )
+  })
+
+  test('advances across consecutive batches of absent accounts in creation and id order', async ({
+    assert,
+  }) => {
+    const actor = await insertUser(kit, { email: 'oracle@gotham.test' })
+    await writeAdmissionRow(kit, actor.id, { approval: 'approved' })
+    const people = []
+    for (const name of [
+      'batman',
+      'nightwing',
+      'signal',
+      'huntress',
+      'spoiler',
+      'batwoman',
+      'robin',
+    ]) {
+      const person = await insertUser(kit, { email: `${name}@gotham.test` })
+      await writeAdmissionRow(kit, person.id, { requested: true })
+      people.push(person)
+    }
+    await kit.db
+      .from('account_admissions')
+      .update({ created_at: dbTime(kit, '2026-01-01T00:00:00Z') })
+    const users = makeUsersAdapter(kit.db, kit.hash)
+    const missing = new Set(people.slice(0, 4).map(({ id }) => id))
+    const { admission } = await makeAdmission(kit, approvalOnly, {
+      users: {
+        ...users,
+        findById: (id, trx) => (missing.has(id) ? Promise.resolve(null) : users.findById(id, trx)),
+      },
+    })
+    const query = { credential: 'trusted', actorId: actor.id, status: 'pending', limit: 2 } as const
+    const first = await admission.list(query)
+    assert.deepEqual(
+      first.items.map(({ userId }) => userId),
+      [people[4].id, people[5].id]
+    )
+    assert.isString(first.nextCursor)
+    const second = await admission.list({ ...query, cursor: first.nextCursor! })
+    assert.deepEqual(
+      second.items.map(({ userId }) => userId),
+      [people[6].id]
+    )
+    assert.isNull(second.nextCursor)
+
+    missing.add(people[6].id)
+    assert.deepEqual(await admission.list({ ...query, cursor: first.nextCursor! }), {
+      items: [],
+      nextCursor: null,
+    })
+  })
+
+  test('refuses to emit a continuation when the selected cursor timestamp is missing', async ({
+    assert,
+  }) => {
+    const { actor } = await seed()
+    const users = makeUsersAdapter(kit.db, kit.hash)
+    const { admission } = await makeAdmission(kit, approvalOnly, {
+      users: {
+        ...users,
+        findById: async (id, trx) => {
+          if (trx && id === actor.id) {
+            const from = trx.from.bind(trx)
+            let admissionReads = 0
+            trx.from = (table) => {
+              const query = from(table)
+              // Simulate a driver returning a missing timestamp in the page read.
+              if (table === 'account_admissions' && ++admissionReads === 2)
+                query.select('id', 'user_id', 'updated_at', trx.raw('null as created_at'))
+              return query
+            }
+          }
+          return users.findById(id, trx)
+        },
+      },
+    })
+    const error = await admission
+      .list({ credential: 'trusted', actorId: actor.id, limit: 1 })
+      .catch((caught) => caught)
+    assert.instanceOf(error, RuntimeException)
+    assert.propertyVal(
+      error,
+      'message',
+      'Cannot paginate admissions with a missing creation timestamp'
     )
   })
 })

@@ -52,7 +52,7 @@ test.group('admission events', (group) => {
     const person = await insertUser(kit)
     await admission.request({ userId: person.id, revision: null })
     await admission.operator.grantInvitation({ email: person.email })
-    await admission.approve({ actorId: actor.id, userId: person.id })
+    await admission.approve({ credential: 'trusted', actorId: actor.id, userId: person.id })
 
     assert.deepEqual(
       events.map((event) => event.type),

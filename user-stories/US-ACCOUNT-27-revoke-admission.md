@@ -4,7 +4,7 @@ As an admitted approver, I want to revoke an account's approval so that its next
 
 **Status:** Current
 **Access:** Approval enabled. Use a host-derived, admitted actor distinct from the target. `authorize.decide` must allow the requested ID.
-**Entry:** Call `admission.revoke({ actorId, userId, current? })` from authorised host code.
+**Entry:** Call `admission.revoke({ ...actor, userId })` from authorised host code.
 **Documentation:** [Approval operations](../docs/guide/approval-operations.md#application-routes)
 **Source:** [`src/service.ts`](../src/service.ts), [`src/decisions.ts`](../src/decisions.ts), [`src/actor_credential.ts`](../src/actor_credential.ts), [`src/events.ts`](../src/events.ts)
 
@@ -20,7 +20,7 @@ See [shared inputs, transitions and error boundaries](REFERENCE.md#approval-tran
 
 ```mermaid
 flowchart TD
-  A["Select an approved account to revoke"] --> B["Recheck the credential when configured and verify permission"]
+  A["Select an approved account to revoke"] --> B["Verify the live credential and check permission"]
   B -->|Refused| X["Handle the refusal"]
   B -->|Allowed| C["Check that the target exists and the change is permitted"]
   C -->|Missing or invalid state| X
@@ -35,7 +35,7 @@ flowchart TD
   A["AccountAdmission.revoke"] --> B["decideAdmission captures inputs and requires approval"]
   B -->|Approval disabled| N["Throw InvalidArgumentsException"]
   B --> C["Lock actor and requested target in string ID order"]
-  C --> D["verifyActorCredential checks any supplied current in the transaction"]
+  C --> D["verifyActorCredential revalidates live credentials in the transaction"]
   D -->|Invalid or mismatched| X["Throw E_ADMISSION_FORBIDDEN"]
   D --> E["Load actor and check admission and self-decision"]
   E -->|Unknown actor| U["Throw InvalidArgumentsException"]

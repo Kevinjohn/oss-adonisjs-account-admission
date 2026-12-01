@@ -4,24 +4,24 @@ As an admitted approver, I want to page through admission records so that I can 
 
 **Status:** Current
 **Access:** Approval enabled. Use a host-derived, admitted actor. `authorize.list` must return `true`.
-**Entry:** Call `admission.list({ actorId, current?, status?, cursor?, limit? })`.
+**Entry:** Call `admission.list({ ...actor, status, cursor, limit })`.
 **Documentation:** [Approval operations](../docs/guide/approval-operations.md#application-routes)
 **Source:** [`src/service.ts`](../src/service.ts), [`src/store.ts`](../src/store.ts), [`src/actor_credential.ts`](../src/actor_credential.ts)
 
 ## Acceptance criteria
 
-- Omitted status includes all attached accounts with records. `pending` includes only requested, undecided accounts; other filters are approved, rejected and revoked. Limit defaults to 25 and accepts integers 1–100. Reuse the opaque `nextCursor`, or stop at `null`. Ordering is by creation time then row ID. Invalid filters or cursors refuse the request.
+- Omitted status includes all attached accounts with records. `pending` includes only requested, undecided accounts; other filters are approved, rejected and revoked. Limit defaults to 25 and accepts integers 1–100. Reuse the opaque `nextCursor`, or stop at `null`. Ordering is by creation time then row ID. The service skips batches whose accounts are all missing. An empty page ends pagination. Invalid filters or cursors refuse the request.
 
 See [shared inputs, transitions and error boundaries](REFERENCE.md#approval-transitions-and-observers).
 
-**Coverage:** [Admission decision and listing tests](../tests/admission_decisions.spec.ts)
+**Coverage:** [Admission listing tests](../tests/admission_listing.spec.ts)
 
 ## User flow
 
 ```mermaid
 flowchart TD
   A["Choose an optional status and page size"] --> B["Request a page of records"]
-  B --> C["Recheck the credential when configured and verify permission"]
+  B --> C["Verify the live credential and check permission"]
   B -->|Invalid options| X["Correct the options before retrying"]
   C -->|Refused| Y["Receive no records"]
   C -->|Allowed| D["Read the returned page"]
@@ -43,6 +43,7 @@ flowchart TD
   D -->|Unknown actor| U["Throw InvalidArgumentsException"]
   D -->|Allowed| E["Query bound rows in creation and ID order with captured filters"]
   E --> F["Resolve accounts for the page and skip missing accounts"]
+  F -->|All missing, more rows| E
   F --> G["Return items and nextCursor after the transaction"]
 ```
 

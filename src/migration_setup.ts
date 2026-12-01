@@ -67,8 +67,17 @@ export async function readAppFile(root: string, name: string): Promise<string | 
   if (await statIfPresent(path)) return readFile(path, 'utf8')
 }
 
-async function environmentConnection(root: string, env: NodeJS.ProcessEnv) {
-  if (Object.hasOwn(env, 'DB_CONNECTION')) return env.DB_CONNECTION
+type ConnectionInspection =
+  { kind: 'absent' } | { kind: 'resolved'; name: string } | { kind: 'unresolved' }
+
+async function environmentConnection(
+  root: string,
+  env: NodeJS.ProcessEnv
+): Promise<ConnectionInspection> {
+  if (Object.hasOwn(env, 'DB_CONNECTION'))
+    return env.DB_CONNECTION
+      ? { kind: 'resolved', name: env.DB_CONNECTION }
+      : { kind: 'unresolved' }
   const base = resolve(root, env.ENV_PATH || '.')
   const mode = env.NODE_ENV
   const filenames = [
@@ -84,8 +93,11 @@ async function environmentConnection(root: string, env: NodeJS.ProcessEnv) {
     if (value === undefined) continue
     // Repeated or interpolated values need an explicitly confirmed migration path.
     const assignments = file.match(/^\s*(?:export\s+)?DB_CONNECTION\s*=/gm)
-    return assignments?.length === 1 && /^[A-Za-z_][A-Za-z0-9_]*$/.test(value) ? value : ''
+    return assignments?.length === 1 && /^[A-Za-z_][A-Za-z0-9_]*$/.test(value)
+      ? { kind: 'resolved', name: value }
+      : { kind: 'unresolved' }
   }
+  return { kind: 'absent' }
 }
 
 type Compiler = typeof TypeScript
@@ -135,17 +147,29 @@ function literalProperties(ts: Compiler, node: TypeScript.Node | undefined) {
   return properties
 }
 
+type MigrationPathsInspection =
+  | { kind: 'absent' }
+  | { kind: 'resolved'; paths: string[] }
+  | { kind: 'unresolved'; paths: string[] }
+
 /** Read literal path settings for the selected Lucid connection without running app code. */
 async function configuredPaths(
   root: string,
   databaseConfig: string,
   fallback: string,
   env: NodeJS.ProcessEnv
-): Promise<(string | undefined)[] | undefined> {
+): Promise<MigrationPathsInspection> {
   const source = await readAppFile(root, databaseConfig)
-  if (source === undefined) return
+  if (source === undefined) return { kind: 'absent' }
   const ts = await import('typescript')
+  const { diagnostics } = ts.transpileModule(source, {
+    fileName: 'database.ts',
+    reportDiagnostics: true,
+  })
+  if (diagnostics?.some((diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error))
+    throw new InvalidArgumentsException('The Lucid config must contain valid TypeScript')
   const file = ts.createSourceFile('database.ts', source, ts.ScriptTarget.Latest)
+  const unresolved: MigrationPathsInspection = { kind: 'unresolved', paths: [] }
   const imports = file.statements.filter(ts.isImportDeclaration)
   const from = (module: string) =>
     imports.find(
@@ -165,11 +189,11 @@ async function configuredPaths(
     !ts.isIdentifier(call.expression) ||
     call.expression.text !== define
   )
-    return []
+    return unresolved
   const config = literalProperties(ts, call.arguments[0])
   const connection = config?.get('connection')
   const connections = literalProperties(ts, config?.get('connections'))
-  if (!connection || !connections) return []
+  if (!connection || !connections) return unresolved
 
   let selected: string | undefined
   if (ts.isStringLiteral(connection)) selected = connection.text
@@ -182,23 +206,27 @@ async function configuredPaths(
   ) {
     const [name, defaultValue] = connection.arguments
     if (name && ts.isStringLiteral(name) && name.text === 'DB_CONNECTION') {
-      selected =
-        (await environmentConnection(root, env)) ??
-        (defaultValue && ts.isStringLiteral(defaultValue) ? defaultValue.text : undefined)
+      const inspected = await environmentConnection(root, env)
+      if (inspected.kind === 'resolved') selected = inspected.name
+      else if (inspected.kind === 'absent' && defaultValue && ts.isStringLiteral(defaultValue))
+        selected = defaultValue.text
     }
   }
   const settings = selected && literalProperties(ts, connections.get(selected))
-  if (!settings) return []
+  if (!settings) return unresolved
   const migrations = settings.get('migrations')
-  if (!migrations) return [fallback]
+  if (!migrations) return { kind: 'resolved', paths: [fallback] }
   const migrationSettings = literalProperties(ts, migrations)
-  if (!migrationSettings) return []
+  if (!migrationSettings) return unresolved
   const paths = migrationSettings.get('paths')
-  if (!paths) return [fallback]
-  if (!ts.isArrayLiteralExpression(paths)) return []
-  return paths.elements.length
-    ? paths.elements.map((entry) => (ts.isStringLiteral(entry) ? entry.text : undefined))
-    : [fallback]
+  if (!paths) return { kind: 'resolved', paths: [fallback] }
+  if (!ts.isArrayLiteralExpression(paths)) return unresolved
+  if (!paths.elements.length) return { kind: 'resolved', paths: [fallback] }
+  const literal = paths.elements.filter(ts.isStringLiteral).map((entry) => entry.text)
+  return {
+    kind: literal.length === paths.elements.length ? 'resolved' : 'unresolved',
+    paths: literal,
+  }
 }
 
 async function migrationDirectory(root: string, name: string) {
@@ -241,28 +269,30 @@ async function selectMigrationDirectory(
   }
 ): Promise<Awaited<ReturnType<typeof migrationDirectory>>> {
   const explicit = stringFlag(flags['migration-directory'], 'migration-directory')
-  const paths = (await configuredPaths(
+  const inspection = await configuredPaths(
     root,
     databaseConfig,
     fallback,
     literalEnvironment(flags.env, environment)
-  )) ?? [explicit ?? fallback]
+  )
+  const paths = inspection.kind === 'absent' ? [explicit ?? fallback] : inspection.paths
+  const complete = inspection.kind !== 'unresolved'
   if (
     expectedPaths &&
-    (paths.length !== expectedPaths.length ||
+    (inspection.kind !== 'resolved' ||
+      paths.length !== expectedPaths.length ||
       paths.some((path, index) => path !== expectedPaths[index]))
   )
     throw new InvalidArgumentsException(
       'The configured Lucid migration paths changed. Run configure again'
     )
-  const literal = paths.filter((path) => path !== undefined)
-  if (!explicit && (paths.length === 0 || literal.length === 0))
+  if (!explicit && paths.length === 0)
     throw new InvalidArgumentsException(
       'Pass --migration-directory with the Lucid migration path used by the selected connection'
     )
-  if (!explicit && paths.length === 1) return migrationDirectory(root, literal[0])
+  if (!explicit && complete && paths.length === 1) return migrationDirectory(root, paths[0])
   const inspected = await Promise.all(
-    literal.map(async (path) => {
+    paths.map(async (path) => {
       try {
         return await migrationDirectory(root, path)
       } catch (error) {
@@ -275,11 +305,7 @@ async function selectMigrationDirectory(
   const found = candidates.find((candidate) => candidate.existing.length > 0)
   if (explicit) {
     const selected = await migrationDirectory(root, explicit)
-    if (
-      paths.length &&
-      literal.length === paths.length &&
-      !candidates.some((candidate) => candidate.directory === selected.directory)
-    )
+    if (complete && !candidates.some((candidate) => candidate.directory === selected.directory))
       throw new InvalidArgumentsException(
         'The explicit migration directory is not a configured Lucid migration path'
       )
@@ -304,7 +330,7 @@ async function selectMigrationDirectory(
     )
   )
     return found
-  if (choose && !found && literal.length === paths.length && !inspected.includes(null)) {
+  if (choose && !found && complete && !inspected.includes(null)) {
     const options = new Set(candidates.map((candidate) => relative(root, candidate.directory)))
     const selected = await choose([...options])
     if (!options.has(selected))
@@ -313,7 +339,7 @@ async function selectMigrationDirectory(
     return selectMigrationDirectory(root, databaseConfig, fallback, {
       flags: { ...flags, 'migration-directory': selected },
       environment,
-      expectedPaths: literal,
+      expectedPaths: paths,
     })
   }
   throw new InvalidArgumentsException(

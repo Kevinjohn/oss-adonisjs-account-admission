@@ -8,6 +8,7 @@ import BootstrapAdmission from '../commands/bootstrap.ts'
 import type { AdmissionConfig } from '../src/types.ts'
 import {
   E_ADMISSION_CONFLICT,
+  E_ADMISSION_INVITATION_DISABLED,
   E_ADMISSION_POST_COMMIT,
   E_ADMISSION_USER_NOT_FOUND,
 } from '../src/errors.ts'
@@ -115,12 +116,46 @@ test.group('admission runtime commands', (group) => {
       ['optional@example.test']
     )
     assert.equal(refused.exitCode, 1)
-    assert.equal(refused.failure, 'E_INVALID_ARGUMENTS_EXCEPTION')
-    assert.instanceOf(refused.error, InvalidArgumentsException)
+    assert.equal(refused.failure, 'E_ADMISSION_INVITATION_DISABLED')
+    assert.instanceOf(refused.error, E_ADMISSION_INVITATION_DISABLED)
     assert.lengthOf(disabled.stdout(), 0)
     assert.lengthOf(disabled.stderr(), 1)
+    assert.include(disabled.stderr()[0].message, 'E_ADMISSION_INVITATION_DISABLED')
     assert.include(disabled.stderr()[0].message, 'does not use invitation evidence')
     assert.include(disabled.stderr()[0].message, 'admission:approve')
+  })
+
+  test('completion leaves an unset exit code and diagnostic alone', async ({ assert }) => {
+    const { kernel, stdout, stderr } = await kernelFor()
+    const command = await kernel.create(GrantInvitationEvidence, ['batwoman@gotham.test'])
+    assert.isUndefined(command.exitCode)
+    assert.isFalse(command.completed())
+    assert.isNull(command.failure)
+    assert.lengthOf(stdout(), 0)
+    assert.lengthOf(stderr(), 0)
+  })
+
+  test('an invalid argument with the same wording receives the generic diagnostic', async ({
+    assert,
+  }) => {
+    const { admission } = await makeAdmission(kit)
+    Object.defineProperty(admission, 'operator', {
+      value: {
+        grantInvitation: async () => {
+          throw new InvalidArgumentsException(E_ADMISSION_INVITATION_DISABLED.message)
+        },
+      },
+    })
+    const { kernel, logs } = aceKernel(kit, [GrantInvitationEvidence])
+    const command = await kernel.exec<typeof GrantInvitationEvidence>(
+      'admission:grant-invitation',
+      ['batgirl@gotham.test']
+    )
+    assert.equal(command.failure, 'E_INVALID_ARGUMENTS_EXCEPTION')
+    assert.equal(command.exitCode, 1)
+    assert.lengthOf(logs(), 1)
+    assert.equal(logs()[0].stream, 'stderr')
+    assert.include(logs()[0].message, 'Check the command arguments and options')
   })
 
   test('approve exposes a committed observer error and reports the saved change', async ({

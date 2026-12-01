@@ -1,3 +1,4 @@
+import { RuntimeException } from '@adonisjs/core/exceptions'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import {
   readIsoTimestamp,
@@ -163,11 +164,10 @@ const statuses: readonly AdmissionApprovalStatus[] = ['pending', 'approved', 're
 export async function paginateAdmissions(
   deps: AdmissionDependencies,
   {
-    actorId,
-    current,
     cursor,
     status,
     limit: requestedLimit,
+    ...actorInput
   }: AdmissionActorInput & {
     status?: AdmissionApprovalStatus
     cursor?: string
@@ -180,47 +180,56 @@ export async function paginateAdmissions(
     throw new E_ADMISSION_INVALID_LIST_QUERY('Invalid admission page limit')
   if (status !== undefined && !statuses.includes(status))
     throw new E_ADMISSION_INVALID_LIST_QUERY('Invalid admission status')
-  const position = cursor === undefined ? null : decodeKeysetCursor(cursor)
+  const initialPosition = cursor === undefined ? null : decodeKeysetCursor(cursor)
+  const { actorId } = actorInput
   const { users } = deps.kit
   return new TransactionManager(deps.db).run(async (trx) => {
     await users.lock(trx, actorId)
-    await verifyActorCredential(actorId, current, trx)
+    await verifyActorCredential(actorInput, trx)
     const actor = await users.findById(actorId, trx)
     if (!actor) throw new E_ADMISSION_UNKNOWN_ACTOR()
     const actorRow = await readAdmissionRow(trx, actor.id)
     if (!evaluateAdmission(deps.config, actor, actorRow).admitted) throw new E_ADMISSION_FORBIDDEN()
     if ((await authorize.list(actor, { trx })) !== true) throw new E_ADMISSION_FORBIDDEN()
 
-    const query = trx
-      .from(admissionTable)
-      .whereNotNull('user_id')
-      .orderBy('created_at', 'asc')
-      .orderBy('id', 'asc')
-      .limit(limit + 1)
-    if (status === 'pending') query.whereNotNull('requested_at').whereNull('approval_status')
-    else if (status) query.where('approval_status', status)
-    if (position) {
-      // The cursor carries ISO 8601 UTC; compare in the form this engine stores.
-      const createdAt = sqlTimestamp(trx, DateTime.fromISO(position.createdAt, { zone: 'utc' }))
-      query.where((builder) =>
-        builder
-          .where('created_at', '>', createdAt)
-          .orWhere((nested) => nested.where('created_at', createdAt).where('id', '>', position.id))
-      )
+    // The cursor carries ISO 8601 UTC. Compare in the form this engine stores.
+    let position: { createdAt: TimestampColumn; id: number } | null = initialPosition && {
+      createdAt: sqlTimestamp(trx, DateTime.fromISO(initialPosition.createdAt, { zone: 'utc' })),
+      id: initialPosition.id,
     }
-    const rows = (await query) as UserBound[]
-    const page = rows.slice(0, limit)
-    const items: AdmissionRecord[] = []
-    for (const row of page) {
-      const user = await users.findById(row.user_id, trx)
-      // The account can be deleted between the two reads; it no longer has a record.
-      if (user) items.push(toAdmissionRecord(row, user.email))
-    }
-    const last = rows.length > limit ? page.at(-1)! : null
-    return {
-      items,
-      // The driver may return a Date or an SQL string; the cursor always carries ISO 8601 UTC.
-      nextCursor: last ? encodeKeysetCursor(readIsoTimestamp(last.created_at), last.id) : null,
+    while (true) {
+      const query = trx
+        .from(admissionTable)
+        .whereNotNull('user_id')
+        .orderBy('created_at', 'asc')
+        .orderBy('id', 'asc')
+        .limit(limit + 1)
+      if (status === 'pending') query.whereNotNull('requested_at').whereNull('approval_status')
+      else if (status) query.where('approval_status', status)
+      if (position) {
+        const { createdAt, id } = position
+        query.where((builder) =>
+          builder
+            .where('created_at', '>', createdAt)
+            .orWhere((nested) => nested.where('created_at', createdAt).where('id', '>', id))
+        )
+      }
+
+      const rows = (await query) as UserBound[]
+      const items: AdmissionRecord[] = []
+      for (const row of rows.slice(0, limit)) {
+        const user = await users.findById(row.user_id, trx)
+        // The account can be deleted between the two reads; it no longer has a record.
+        if (user) items.push(toAdmissionRecord(row, user.email))
+      }
+      if (rows.length <= limit) return { items, nextCursor: null }
+
+      const last = rows[limit - 1]
+      const createdAt = readIsoTimestamp(last.created_at)
+      if (createdAt === null)
+        throw new RuntimeException('Cannot paginate admissions with a missing creation timestamp')
+      if (items.length) return { items, nextCursor: encodeKeysetCursor(createdAt, last.id) }
+      position = { createdAt: last.created_at, id: last.id }
     }
   })
 }
@@ -230,7 +239,7 @@ const MAX_KEYSET_CURSOR_LENGTH = 512
 type KeysetCursor = { createdAt: string; id: number }
 
 /** The cursor for the page after the row with this `created_at` and `id`. */
-function encodeKeysetCursor(createdAt: string | null, id: number): string {
+function encodeKeysetCursor(createdAt: string, id: number): string {
   return Buffer.from(JSON.stringify([createdAt, id])).toString('base64url')
 }
 

@@ -42,6 +42,15 @@ if (process.env.TEST_BUILT_EXPORTS === '1')
       assert.instanceOf(ErrorClass.prototype, errors.E_ADMISSION)
       assert.equal(root.errors[ErrorClass.code as keyof typeof root.errors], ErrorClass)
     }
+    assert.equal(
+      root.errors.E_ADMISSION_INVITATION_DISABLED,
+      errors.E_ADMISSION_INVITATION_DISABLED
+    )
+    assert.propertyVal(
+      new errors.E_ADMISSION_INVITATION_DISABLED(),
+      'code',
+      'E_ADMISSION_INVITATION_DISABLED'
+    )
     expectTypeOf<Root.AdmissionConfig>().toEqualTypeOf<Types.AdmissionConfig>()
     expectTypeOf<Root.AdmissionDecision>().toEqualTypeOf<Types.AdmissionDecision>()
     expectTypeOf<Root.AdmissionActorInput>().toEqualTypeOf<Types.AdmissionActorInput>()
@@ -50,6 +59,16 @@ if (process.env.TEST_BUILT_EXPORTS === '1')
     expectTypeOf<NonNullable<Types.AdmissionActorInput['current']>>()
       .parameter(0)
       .toEqualTypeOf<{ actorId: UserId; trx: Trx }>()
+    expectTypeOf<{ actorId: UserId }>().not.toMatchTypeOf<Types.AdmissionActorInput>()
+    expectTypeOf<{
+      actorId: UserId
+      credential: 'live'
+    }>().not.toMatchTypeOf<Types.AdmissionActorInput>()
+    expectTypeOf<{
+      actorId: UserId
+      credential: 'trusted'
+      current: NonNullable<Types.AdmissionActorInput['current']>
+    }>().not.toMatchTypeOf<Types.AdmissionActorInput>()
     expectTypeOf<Types.AdmissionCommandName>().toEqualTypeOf<AdmissionCommandName>()
     expectTypeOf<Testing.AdmissionFake>().toEqualTypeOf<Types.AdmissionFake>()
     expectTypeOf<Testing.AdmissionOverrides>().toEqualTypeOf<Types.AdmissionOverrides>()

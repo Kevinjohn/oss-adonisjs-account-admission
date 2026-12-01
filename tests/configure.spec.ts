@@ -443,6 +443,66 @@ export default defineConfig({ connection: env.get('DB_CONNECTION'), connections:
     }
   }).timeout(commandTimeout)
 
+  test('refuses a syntactically invalid Lucid config without writing any files', async ({
+    assert,
+    fs,
+  }) => {
+    const { run } = await fixture(fs)
+    const previousExitCode = process.exitCode
+    try {
+      const rc = await fs.contents('adonisrc.ts')
+      await fs.create('start/kernel.ts', kernel)
+      const broken = multipleLucidPaths.replace(/\)$/, '')
+      await fs.create('config/database.ts', broken)
+
+      await run('--migration-directory=database/tenant')
+
+      assert.equal(process.exitCode, 1)
+      assert.isFalse(await fs.exists('config/admission.ts'))
+      assert.isFalse(await fs.exists('database/tenant'))
+      assert.lengthOf(await fs.readDir('database/migrations'), 0)
+      assert.equal(await fs.contents('adonisrc.ts'), rc)
+      assert.equal(await fs.contents('start/kernel.ts'), kernel)
+      assert.equal(await fs.contents('config/database.ts'), broken)
+    } finally {
+      process.exitCode = previousExitCode
+    }
+  }).timeout(commandTimeout)
+
+  test('uses the literal connection default only when the environment value is absent', async ({
+    assert,
+    fs,
+  }) => {
+    const { run } = await fixture(fs)
+    const previousExitCode = process.exitCode
+    try {
+      const rc = await fs.contents('adonisrc.ts')
+      await fs.create(
+        'config/database.ts',
+        `import { defineConfig } from '@adonisjs/lucid'
+import env from '#start/env'
+export default defineConfig({ connection: env.get('DB_CONNECTION', 'sqlite'), connections: {
+  sqlite: { client: 'better-sqlite3', migrations: { paths: [] } },
+} })`
+      )
+      await fs.create('deployment/.env.production', 'DB_CONNECTION=sqlite\nDB_CONNECTION=sqlite\n')
+      const flags = ['--env=NODE_ENV=production', '--env=ENV_PATH=deployment']
+      await run(...flags)
+      assert.equal(process.exitCode, 1)
+      assert.isFalse(await fs.exists('config/admission.ts'))
+      assert.lengthOf(await fs.readDir('database/migrations'), 0)
+      assert.equal(await fs.contents('adonisrc.ts'), rc)
+
+      await fs.create('deployment/.env.production', 'OTHER_SETTING=sqlite\n')
+      await run(...flags)
+      assert.equal(process.exitCode, 0)
+      assert.isTrue(await fs.exists('config/admission.ts'))
+      assert.lengthOf(await fs.readDir('database/migrations'), 1)
+    } finally {
+      process.exitCode = previousExitCode
+    }
+  }).timeout(commandTimeout)
+
   test('refuses a selected path that lacks the admission migration another configured path holds', async ({
     assert,
     fs,
