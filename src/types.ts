@@ -137,6 +137,16 @@ export interface ResolvedAdmissionConfig {
   onEvent?: (notification: AdmissionNotification) => Promise<void>
 }
 
+/** Options for `withInvitationEvidence`. */
+export interface AdmissionInvitationEvidenceOptions {
+  /**
+   * Also approve the account when it accepts the invitation, recording the inviter as the
+   * approver (null for an operator invitation). An existing decision is kept, so a rejected or
+   * revoked account stays refused. No `admission.approved` event is sent. Default `false`.
+   */
+  approve?: boolean
+}
+
 /** Invitation evidence recorded for an account. */
 export interface AdmissionInvitationEvidence {
   /** The consumed invitation's id, or null for operator evidence. */

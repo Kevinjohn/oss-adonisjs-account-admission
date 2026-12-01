@@ -4,13 +4,13 @@ As an application operator, I want to issue a link with approval waiting for the
 
 **Status:** Operator
 **Access:** Trusted shell, approval enabled and Account Kit invitations enabled for issuance.
-**Entry:** Run `admission:bootstrap <email> --role <role>`.
+**Entry:** Run `admission:bootstrap <email> [--role <role>]`.
 **Documentation:** [Account Admission guide](../README.md#operate-the-approval-queue)
 **Source:** [`commands/bootstrap.ts`](../commands/bootstrap.ts), [`src/operator.ts`](../src/operator.ts), [`src/hooks.ts`](../src/hooks.ts), [`src/operator_command.ts`](../src/operator_command.ts)
 
 ## Acceptance criteria
 
-- Supply an email and a role of 1–64 characters. A later bootstrap replaces the pending pair. The command prints the committed link with a bearer-link warning. A replaced or cancelled waiting approval raises a conflict before the link is printed. Configure `withInvitationEvidence` so the matching invitation ID can claim the waiting approval when accepted. Other enabled requirements still apply.
+- Supply an email and optionally a role of 1–64 characters; the role defaults to `owner`. A later bootstrap replaces the pending pair. The command prints the committed link with a bearer-link warning. A replaced or cancelled waiting approval raises a conflict before the link is printed. Configure `withInvitationEvidence` so the matching invitation ID can claim the waiting approval when accepted. Other enabled requirements still apply.
 
 See [shared inputs, transitions and error boundaries](REFERENCE.md#approval-transitions-and-observers).
 

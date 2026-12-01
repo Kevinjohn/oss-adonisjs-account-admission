@@ -2,6 +2,7 @@ import { sqlTimestamp } from '@kevinjohn/adonisjs-account-kit/transaction'
 import type { AccountUser, Invitation, Trx } from '@kevinjohn/adonisjs-account-kit/types'
 import { DateTime } from 'luxon'
 import { admissionTable, readAdmissionRow, upsertAdmissionRow } from './store.ts'
+import type { AdmissionInvitationEvidenceOptions } from './types.ts'
 
 type InvitationAccepted = (user: AccountUser, invitation: Invitation, trx: Trx) => Promise<void>
 
@@ -10,18 +11,36 @@ type InvitationAccepted = (user: AccountUser, invitation: Invitation, trx: Trx) 
  * runs `next`. A throwing `next` rolls back the evidence and the account together. Evidence already
  * on the account is kept: the first invitation is the history.
  *
+ * With `{ approve: true }`, an account without an approval decision is also approved, with the
+ * inviter as the approver. Anyone who can invite can then admit; leave it off where inviting and
+ * approving are separate duties.
+ *
  * @example
  * ```ts
  * import { withInvitationEvidence } from '@kevinjohn/adonisjs-account-admission'
  *
  * const callbacks = { onInvitationAccepted: withInvitationEvidence() }
+ * const approving = { onInvitationAccepted: withInvitationEvidence({ approve: true }) }
  * ```
  */
-export function withInvitationEvidence(next?: InvitationAccepted): InvitationAccepted {
+export function withInvitationEvidence(
+  next?: InvitationAccepted,
+  options?: AdmissionInvitationEvidenceOptions
+): InvitationAccepted
+export function withInvitationEvidence(
+  options: AdmissionInvitationEvidenceOptions
+): InvitationAccepted
+export function withInvitationEvidence(
+  nextOrOptions?: InvitationAccepted | AdmissionInvitationEvidenceOptions,
+  maybeOptions?: AdmissionInvitationEvidenceOptions
+): InvitationAccepted {
+  const next = typeof nextOrOptions === 'function' ? nextOrOptions : undefined
+  const { approve = false } =
+    (typeof nextOrOptions === 'function' ? maybeOptions : nextOrOptions) ?? {}
   return async (user, invitation, trx) => {
     const existing = await readAdmissionRow(trx, user.id)
+    const now = sqlTimestamp(trx, DateTime.utc())
     if (!existing || existing.invitation_recorded_at === null) {
-      const now = sqlTimestamp(trx, DateTime.utc())
       const evidence = {
         invitation_id: invitation.id,
         invited_email: invitation.email,
@@ -42,6 +61,14 @@ export function withInvitationEvidence(next?: InvitationAccepted): InvitationAcc
         ) > 0
       if (!attached) await upsertAdmissionRow(trx, user.id, evidence, now)
     }
+    // The row exists now. A recorded decision, including a refusal, is never replaced.
+    if (approve)
+      await trx.from(admissionTable).where('user_id', user.id).whereNull('approval_status').update({
+        approval_status: 'approved',
+        approval_actor_id: invitation.inviterId,
+        approval_decided_at: now,
+        updated_at: now,
+      })
     if (next) await next(user, invitation, trx)
   }
 }

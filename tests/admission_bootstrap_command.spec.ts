@@ -1,5 +1,4 @@
 import { test } from '@japa/runner'
-import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import BootstrapAdmission from '../commands/bootstrap.ts'
 import { E_ADMISSION_CONFLICT } from '../src/errors.ts'
 import { withInvitationEvidence } from '../src/hooks.ts'
@@ -30,18 +29,28 @@ test.group('admission bootstrap', (group) => {
       result: 'cancelled',
       email: 'boss@example.test',
     })
-    const missingRole = await kernel.exec<typeof BootstrapAdmission>('admission:bootstrap', [
-      'boss@example.test',
-    ])
-    assert.equal(missingRole.failure, 'E_INVALID_ARGUMENTS_EXCEPTION')
-    assert.instanceOf(missingRole.error, InvalidArgumentsException)
-    assert.equal(missingRole.exitCode, 1)
     assert.lengthOf(stdout(), 2)
     const stderr = logs().filter((entry) => entry.stream === 'stderr')
-    assert.lengthOf(stderr, 2)
+    assert.lengthOf(stderr, 1)
     assert.include(stderr[0].message, 'bearer secret')
-    assert.include(stderr[1].message, 'E_INVALID_ARGUMENTS_EXCEPTION')
-    assert.notInclude(stderr[1].message, printed.url)
+  })
+
+  test('the command stores owner unless --role names another role', async ({ assert }) => {
+    const { admission } = await setup()
+    kit.app.container.bindValue('admission', admission)
+    const { kernel } = aceKernel(kit, [BootstrapAdmission])
+    const omitted = await kernel.exec('admission:bootstrap', ['boss@example.test'])
+    const named = await kernel.exec('admission:bootstrap', ['admin@example.test', '--role=admin'])
+    assert.equal(omitted.exitCode ?? 0, 0)
+    assert.equal(named.exitCode ?? 0, 0)
+    const roles = await kit.db.from('account_invitations').select('email', 'role').orderBy('email')
+    assert.deepEqual(
+      roles.map(({ email, role }) => ({ email, role })),
+      [
+        { email: 'admin@example.test', role: 'admin' },
+        { email: 'boss@example.test', role: 'owner' },
+      ]
+    )
   })
 
   test('bootstrap explains how to recover if its waiting approval is cancelled after commit', async ({

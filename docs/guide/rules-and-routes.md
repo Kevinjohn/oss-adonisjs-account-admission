@@ -60,6 +60,13 @@ the host uses that flow. Use `onAccountDeletingTransaction: withAdmissionCleanup
 account's admission record and clear any references to it as an approver when the host uses
 Account Kit's account deletion operation.
 
+To admit invited people without a second approval, use `withInvitationEvidence({ approve: true })`
+or `withInvitationEvidence(next, { approve: true })`. Acceptance then also approves an account that
+has no approval decision, recording the inviter as the approver, or no approver for an operator
+invitation. A rejected or revoked account stays refused, and no `admission.approved` event is
+sent. Anyone allowed to send invitations can then admit people, so leave it off where inviting
+and approving are separate duties. People who sign up without an invitation still need approval.
+
 Both helpers come from `@kevinjohn/adonisjs-account-admission` and accept an optional existing
 callback. The helper does its work before that callback, using the same `trx`. Compose the
 callbacks so an existing hook still runs. Keep those callbacks database-only and safe to retry.
