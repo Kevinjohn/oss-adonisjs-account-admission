@@ -20,6 +20,51 @@ Omit a requirement to disable it. For an approval decision or list request, the 
 meet the configured admission rules, and the corresponding callback must return exactly `true`.
 An actor cannot decide their own approval.
 
+### Optional invitation evidence
+
+Applications that admit invited users in one step (for example with
+`withInvitationEvidence({ approve: true })`) while also allowing non-invited accounts through an
+approval queue or domain allowlist can configure `invitation: { required: false }` alongside at
+least one required rule:
+
+```ts
+// config/admission.ts
+import { defineConfig } from '@kevinjohn/adonisjs-account-admission'
+
+export default defineConfig({
+  invitation: { required: false },
+  approval: {
+    required: true,
+    authorize: {
+      decide: async (actor, userId, context) => mayDecide(actor.id, userId, context?.trx),
+      list: async (actor, context) => mayList(actor.id, context?.trx),
+    },
+  },
+})
+```
+
+```ts
+// config/account_kit.ts
+import { defineConfig } from '@kevinjohn/adonisjs-account-kit'
+import { withAdmissionCleanup, withInvitationEvidence } from '@kevinjohn/adonisjs-account-admission'
+
+export default defineConfig({
+  // ...existing Account Kit settings
+  onInvitationAccepted: withInvitationEvidence({ approve: true }),
+  onAccountDeletingTransaction: withAdmissionCleanup(),
+})
+```
+
+With `invitation: { required: false }`:
+
+- `admission.current()` and `admission.require()` gate only on the required rules (`approval` above)
+  and omit `requirements.invitation` from `AdmissionDecision`.
+- `admission.record(userId)` and `admission.list(...)` still report recorded invitation evidence.
+- `node ace admission:grant-invitation <email> [--role <role>]` records optional operator evidence.
+- If `invitation` is omitted completely, `admission:grant-invitation` exits non-zero with a message
+  explaining that the installation does not use invitation evidence and pointing operators to
+  `admission:approve`.
+
 ## Gate product routes
 
 Supply a guard factory in config or use a route-specific guard. Its name and strategy must match
