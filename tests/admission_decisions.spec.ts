@@ -336,6 +336,35 @@ test.group('admission decisions', (group) => {
     assert.isNull(await status(subject))
   })
 
+  test('reads live credentials from class accessors and methods', async ({ assert }) => {
+    const actor = await owner('storm@xmen.test')
+    const subject = await insertUser(kit, { email: 'iceman@xmen.test' })
+    await writeAdmissionRow(kit, subject.id, { requested: true })
+    const { admission } = await makeAdmission(kit, approvalOnly)
+    class ApproverInput {
+      credential = 'live' as const
+      userId = subject.id
+      status = 'pending' as const
+
+      get actorId() {
+        return actor.id
+      }
+
+      async current() {
+        return actor.id
+      }
+    }
+
+    const input = new ApproverInput()
+    const page = await admission.list(input)
+    assert.deepEqual(
+      page.items.map(({ userId }) => userId),
+      [subject.id]
+    )
+    const record = await admission.approve(input)
+    assert.equal(record.approval?.status, 'approved')
+  })
+
   test('a decision keeps the actor and subject it locked at entry', async ({ assert }) => {
     const actor = await owner()
     const otherActor = await owner('other-owner@example.test')

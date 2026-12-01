@@ -4,7 +4,7 @@ import type { AdmissionActorInput } from './types.ts'
 
 /** Revalidate the caller's credential after acquiring the operation's account locks. */
 export async function verifyActorCredential(
-  { actorId, credential, current }: AdmissionActorInput,
+  { actorId, credential, current }: Pick<AdmissionActorInput, 'actorId' | 'credential' | 'current'>,
   trx: Trx
 ): Promise<void> {
   if (credential === 'trusted' && current === undefined) return

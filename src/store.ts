@@ -164,10 +164,12 @@ const statuses: readonly AdmissionApprovalStatus[] = ['pending', 'approved', 're
 export async function paginateAdmissions(
   deps: AdmissionDependencies,
   {
+    actorId,
+    credential,
+    current,
     cursor,
     status,
     limit: requestedLimit,
-    ...actorInput
   }: AdmissionActorInput & {
     status?: AdmissionApprovalStatus
     cursor?: string
@@ -181,11 +183,10 @@ export async function paginateAdmissions(
   if (status !== undefined && !statuses.includes(status))
     throw new E_ADMISSION_INVALID_LIST_QUERY('Invalid admission status')
   const initialPosition = cursor === undefined ? null : decodeKeysetCursor(cursor)
-  const { actorId } = actorInput
   const { users } = deps.kit
   return new TransactionManager(deps.db).run(async (trx) => {
     await users.lock(trx, actorId)
-    await verifyActorCredential(actorInput, trx)
+    await verifyActorCredential({ actorId, credential, current }, trx)
     const actor = await users.findById(actorId, trx)
     if (!actor) throw new E_ADMISSION_UNKNOWN_ACTOR()
     const actorRow = await readAdmissionRow(trx, actor.id)

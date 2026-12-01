@@ -108,11 +108,10 @@ export async function approveFromInvitation(
  */
 export async function decideAdmission(
   deps: AdmissionDependencies,
-  { userId, ...actorInput }: AdmissionActorInput & { userId: UserId },
+  { actorId, userId, credential, current }: AdmissionActorInput & { userId: UserId },
   transition: AdmissionTransition
 ): Promise<AdmissionRecord> {
   const { authorize } = requireApproval(deps.config)
-  const { actorId } = actorInput
   const { users } = deps.kit
   const operationId = randomUUID()
   return withAdmissionEvent(
@@ -127,7 +126,7 @@ export async function decideAdmission(
           [String(actorId), actorId],
         ])
         for (const id of [...locks.keys()].sort()) await users.lock(trx, locks.get(id)!)
-        await verifyActorCredential(actorInput, trx)
+        await verifyActorCredential({ actorId, credential, current }, trx)
         const actor = await requireDecidingActor(deps, { actorId, userId }, authorize, trx)
         const subject = await users.findById(userId, trx)
         if (!subject) throw new E_ADMISSION_USER_NOT_FOUND()
