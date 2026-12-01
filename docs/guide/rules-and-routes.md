@@ -60,6 +60,16 @@ the host uses that flow. Use `onAccountDeletingTransaction: withAdmissionCleanup
 account's admission record and clear any references to it as an approver when the host uses
 Account Kit's account deletion operation.
 
+To admit invited people without a second approval, use `withInvitationEvidence({ approve: true })`
+or `withInvitationEvidence(next, { approve: true })`. Acceptance then also approves an account that
+has no approval decision, recording the inviter as the approver. The inviter's own approval must
+stand at acceptance: an invitation from an operator, from a deleted account or from an inviter
+whose approval was revoked leaves the account waiting for approval. A rejected or revoked account
+stays refused, and no `admission.approved` event is sent. Anyone allowed to send invitations can
+then admit people, so leave it off where inviting and approving are separate duties. People who
+sign up without an invitation still need approval. On PostgreSQL the approval locks the
+inviter's user row, so an acceptance can rarely fail with a deadlock error; retry it.
+
 Both helpers come from `@kevinjohn/adonisjs-account-admission` and accept an optional existing
 callback. The helper does its work before that callback, using the same `trx`. Compose the
 callbacks so an existing hook still runs. Keep those callbacks database-only and safe to retry.
