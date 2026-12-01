@@ -12,8 +12,9 @@ type InvitationAccepted = (user: AccountUser, invitation: Invitation, trx: Trx) 
  * on the account is kept: the first invitation is the history.
  *
  * With `{ approve: true }`, an account without an approval decision is also approved, with the
- * inviter as the approver. Anyone who can invite can then admit; leave it off where inviting and
- * approving are separate duties.
+ * inviter as the approver, when the inviter's own approval stands. Anyone who can invite can then
+ * admit; leave it off where inviting and approving are separate duties. On PostgreSQL the approval
+ * locks the inviter's user row, so acceptance can rarely fail with a deadlock; retry it.
  *
  * @example
  * ```ts
@@ -36,7 +37,7 @@ export function withInvitationEvidence(
 ): InvitationAccepted {
   const next = typeof nextOrOptions === 'function' ? nextOrOptions : undefined
   const { approve = false } =
-    (typeof nextOrOptions === 'function' ? maybeOptions : nextOrOptions) ?? {}
+    (typeof nextOrOptions === 'object' ? nextOrOptions : maybeOptions) ?? {}
   return async (user, invitation, trx) => {
     const existing = await readAdmissionRow(trx, user.id)
     const now = sqlTimestamp(trx, DateTime.utc())
@@ -61,8 +62,10 @@ export function withInvitationEvidence(
         ) > 0
       if (!attached) await upsertAdmissionRow(trx, user.id, evidence, now)
     }
-    // The row exists now. A recorded decision, including a refusal, is never replaced.
-    if (approve)
+    // The row exists now. A recorded decision, including a refusal, is never replaced. Only an
+    // inviter whose own approval stands can approve: a revoked inviter's pending invitations, and
+    // ones kept after the inviter was deleted (null), leave the account waiting.
+    if (approve && invitation.inviterId !== null && (await inviterApproved(trx, invitation)))
       await trx.from(admissionTable).where('user_id', user.id).whereNull('approval_status').update({
         approval_status: 'approved',
         approval_actor_id: invitation.inviterId,
@@ -71,6 +74,11 @@ export function withInvitationEvidence(
       })
     if (next) await next(user, invitation, trx)
   }
+}
+
+async function inviterApproved(trx: Trx, { inviterId }: Invitation): Promise<boolean> {
+  const row = await readAdmissionRow(trx, inviterId!)
+  return row?.approval_status === 'approved'
 }
 
 type AccountDeleting = (user: AccountUser, trx: Trx) => Promise<void>

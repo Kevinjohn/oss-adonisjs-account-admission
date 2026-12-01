@@ -11,7 +11,7 @@ As an application integrator, I want to record the invitation used at account cr
 ## Acceptance criteria
 
 - The first evidence is retained on subsequent callbacks. A waiting approval is attached only when there is no user row yet and both bootstrap email and invitation ID match. Otherwise evidence is written on the user's row. The optional callback receives the same inputs, runs after Admission's work, and rolls it back if it throws.
-- With `approve: true`, an account with no approval decision is also approved, with the invitation's inviter (or null) as the approver. A rejected, revoked or approved account keeps its decision. No `admission.approved` event is sent.
+- With `approve: true`, an account with no approval decision is also approved, with the invitation's inviter as the approver, when that inviter's own approval stands. An operator invitation, a deleted inviter or a revoked inviter leaves it waiting. A rejected, revoked or approved account keeps its decision. No `admission.approved` event is sent.
 
 ## User flow
 
@@ -28,7 +28,7 @@ flowchart TD
   A["withInvitationEvidence returns Account Kit callback"] --> B["Read current admission row in supplied trx"]
   B --> C["Keep existing evidence or try matching bootstrap attachment"]
   C --> D["Write evidence to the user row if no attachment"]
-  D --> F["With approve, approve the row if it has no decision"]
+  D --> F["With approve and an approved inviter, approve the row if it has no decision"]
   F --> E["Invoke next in the same transaction"]
   E -->|Callback fails| X["Propagate error to Account Kit for rollback"]
 ```

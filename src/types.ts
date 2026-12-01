@@ -141,8 +141,10 @@ export interface ResolvedAdmissionConfig {
 export interface AdmissionInvitationEvidenceOptions {
   /**
    * Also approve the account when it accepts the invitation, recording the inviter as the
-   * approver (null for an operator invitation). An existing decision is kept, so a rejected or
-   * revoked account stays refused. No `admission.approved` event is sent. Default `false`.
+   * approver. Only an inviter whose own approval stands approves: an operator invitation, an
+   * invitation whose inviter was deleted or whose approval was revoked leaves the account waiting.
+   * An existing decision is kept, so a rejected or revoked account stays refused. No
+   * `admission.approved` event is sent. Default `false`.
    */
   approve?: boolean
 }
