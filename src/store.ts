@@ -1,4 +1,3 @@
-import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import {
   readIsoTimestamp,
@@ -9,7 +8,11 @@ import type { Trx, UserId } from '@kevinjohn/adonisjs-account-kit/types'
 import { DateTime } from 'luxon'
 import { verifyActorCredential } from './actor_credential.ts'
 import { evaluateAdmission, requireApproval } from './domain.ts'
-import { E_ADMISSION_FORBIDDEN } from './errors.ts'
+import {
+  E_ADMISSION_FORBIDDEN,
+  E_ADMISSION_INVALID_LIST_QUERY,
+  E_ADMISSION_UNKNOWN_ACTOR,
+} from './errors.ts'
 import type {
   AdmissionActorInput,
   AdmissionApprovalStatus,
@@ -103,7 +106,9 @@ const statuses: readonly AdmissionApprovalStatus[] = ['pending', 'approved', 're
  * Admission records ordered by creation, after `authorize.list` allows the actor. `pending` lists
  * people who asked and have no decision; omit `status` for every record.
  *
- * @throws {InvalidArgumentsException} If approval is disabled, a filter is invalid, or the actor is unknown.
+ * @throws {InvalidArgumentsException} If approval is disabled.
+ * @throws {E_ADMISSION_INVALID_LIST_QUERY} If a filter, limit or cursor is invalid.
+ * @throws {E_ADMISSION_UNKNOWN_ACTOR} If the actor is unknown.
  * @throws {E_ADMISSION_FORBIDDEN} If the credential fails, the actor is not admitted or `authorize.list` denies access.
  * @throws {AggregateError} If transaction work and cleanup both fail before commit.
  * @throws {E_ACCOUNT_KIT_POST_COMMIT} If transaction cleanup fails after commit.
@@ -126,16 +131,16 @@ export async function paginateAdmissions(
   const { authorize } = requireApproval(deps.config)
   const limit = requestedLimit ?? 25
   if (!Number.isInteger(limit) || limit < 1 || limit > 100)
-    throw new InvalidArgumentsException('Invalid admission page limit')
+    throw new E_ADMISSION_INVALID_LIST_QUERY('Invalid admission page limit')
   if (status !== undefined && !statuses.includes(status))
-    throw new InvalidArgumentsException('Invalid admission status')
+    throw new E_ADMISSION_INVALID_LIST_QUERY('Invalid admission status')
   const position = cursor === undefined ? null : decodeKeysetCursor(cursor)
   const { users } = deps.kit
   return new TransactionManager(deps.db).run(async (trx) => {
     await users.lock(trx, actorId)
     await verifyActorCredential(actorId, current, trx)
     const actor = await users.findById(actorId, trx)
-    if (!actor) throw new InvalidArgumentsException('Unknown actor')
+    if (!actor) throw new E_ADMISSION_UNKNOWN_ACTOR()
     const actorRow = await readAdmissionRow(trx, actor.id)
     if (!evaluateAdmission(deps.config, actor, actorRow).admitted) throw new E_ADMISSION_FORBIDDEN()
     if ((await authorize.list(actor, { trx })) !== true) throw new E_ADMISSION_FORBIDDEN()
@@ -186,14 +191,14 @@ function encodeKeysetCursor(createdAt: string | null, id: number): string {
 /** The cursor must round-trip to its canonical encoding. */
 function decodeKeysetCursor(cursor: string): KeysetCursor {
   if (typeof cursor !== 'string' || cursor.length > MAX_KEYSET_CURSOR_LENGTH)
-    throw new InvalidArgumentsException('Invalid admission cursor')
+    throw new E_ADMISSION_INVALID_LIST_QUERY('Invalid admission cursor')
 
   let decoded: unknown
   try {
     decoded = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'))
   } catch (error) {
     if (!(error instanceof SyntaxError)) throw error
-    throw new InvalidArgumentsException('Invalid admission cursor')
+    throw new E_ADMISSION_INVALID_LIST_QUERY('Invalid admission cursor')
   }
 
   if (
@@ -205,6 +210,6 @@ function decodeKeysetCursor(cursor: string): KeysetCursor {
     decoded[1] < 1 ||
     encodeKeysetCursor(decoded[0], decoded[1]) !== cursor
   )
-    throw new InvalidArgumentsException('Invalid admission cursor')
+    throw new E_ADMISSION_INVALID_LIST_QUERY('Invalid admission cursor')
   return { createdAt: decoded[0], id: decoded[1] }
 }

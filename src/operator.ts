@@ -9,7 +9,7 @@ import {
   type AdmissionTransition,
 } from './decisions.ts'
 import { normalizeEmail, requireApproval, requireEmail } from './domain.ts'
-import { E_ADMISSION_CONFLICT } from './errors.ts'
+import { E_ADMISSION_CONFLICT, E_ADMISSION_USER_NOT_FOUND } from './errors.ts'
 import { withAdmissionEvent } from './events.ts'
 import { admissionTable, readAdmissionRow, toAdmissionRecord, upsertAdmissionRow } from './store.ts'
 import type { AdmissionDependencies, AdmissionRecord } from './types.ts'
@@ -27,11 +27,10 @@ async function lockSubject(
 ): Promise<AccountUser> {
   const address = requireEmail(email)
   const found = await deps.kit.users.findByEmail(address, trx)
-  if (!found) throw new InvalidArgumentsException('User not found')
+  if (!found) throw new E_ADMISSION_USER_NOT_FOUND()
   await deps.kit.users.lock(trx, found.id)
   const subject = await deps.kit.users.findById(found.id, trx)
-  if (!subject || normalizeEmail(subject.email) !== address)
-    throw new InvalidArgumentsException('User not found')
+  if (!subject || normalizeEmail(subject.email) !== address) throw new E_ADMISSION_USER_NOT_FOUND()
   return subject
 }
 

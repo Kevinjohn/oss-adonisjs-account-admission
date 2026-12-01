@@ -99,8 +99,10 @@ See the [approval route examples and policy migration](docs/guide/approval-opera
   another required rule). When `invitation` is omitted, the command exits non-zero and directs
   operators to `admission:approve` for waiting accounts.
 - **Exceptions**: `E_ADMISSION_REQUIRED` (403, unmet rules), `E_ADMISSION_FORBIDDEN` (403, denied
-  decision/list), `E_ADMISSION_CONFLICT` (409, invalid state transition), `E_ADMISSION_POST_COMMIT`
-  (500, change already committed — inspect state before retrying).
+  decision/list), `E_ADMISSION_USER_NOT_FOUND` (404, missing subject), `E_ADMISSION_UNKNOWN_ACTOR`
+  (422, missing actor), `E_ADMISSION_INVALID_LIST_QUERY` (422, invalid status, limit or cursor),
+  `E_ADMISSION_CONFLICT` (409, invalid state transition), `E_ADMISSION_POST_COMMIT` (500, change
+  already committed — inspect state before retrying).
 - **Testing**: `using fake = await fakeAdmission(app, { isAdmitted: async () => false })` from
   `@kevinjohn/adonisjs-account-admission/testing`.
 

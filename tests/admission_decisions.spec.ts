@@ -4,6 +4,8 @@ import {
   E_ADMISSION_CONFLICT,
   E_ADMISSION_FORBIDDEN,
   E_ADMISSION_POST_COMMIT,
+  E_ADMISSION_UNKNOWN_ACTOR,
+  E_ADMISSION_USER_NOT_FOUND,
 } from '../src/errors.ts'
 import type { AdmissionActorInput, AdmissionNotification } from '../src/types.ts'
 import { createHash } from 'node:crypto'
@@ -354,12 +356,12 @@ test.group('admission decisions', (group) => {
     const { admission } = await makeAdmission(kit, approvalOnly)
     await assert.rejects(
       () => admission.approve({ actorId: actor.id, userId: 999_999 }),
-      InvalidArgumentsException
+      E_ADMISSION_USER_NOT_FOUND
     )
     const subject = await insertUser(kit, { email: 'subject@example.test' })
     await assert.rejects(
       () => admission.approve({ actorId: 999_999, userId: subject.id }),
-      InvalidArgumentsException
+      E_ADMISSION_UNKNOWN_ACTOR
     )
     const { admission: noApproval } = await makeAdmission(kit, { invitation: { required: true } })
     for (const run of [

@@ -34,6 +34,9 @@ if (process.env.TEST_BUILT_EXPORTS === '1')
       errors.E_ADMISSION_REQUIRED,
       errors.E_ADMISSION_CONFLICT,
       errors.E_ADMISSION_FORBIDDEN,
+      errors.E_ADMISSION_USER_NOT_FOUND,
+      errors.E_ADMISSION_UNKNOWN_ACTOR,
+      errors.E_ADMISSION_INVALID_LIST_QUERY,
       errors.E_ADMISSION_POST_COMMIT,
     ]) {
       assert.instanceOf(ErrorClass.prototype, errors.E_ADMISSION)

@@ -1,6 +1,6 @@
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { test } from '@japa/runner'
-import { E_ADMISSION_CONFLICT } from '../src/errors.ts'
+import { E_ADMISSION_CONFLICT, E_ADMISSION_USER_NOT_FOUND } from '../src/errors.ts'
 import type { AdmissionNotification } from '../src/types.ts'
 import { useAdmissionApp } from './helpers/admission_schema.ts'
 import { allRequirements, makeAdmission } from './helpers/admission.ts'
@@ -65,7 +65,7 @@ test.group('admission operator', (group) => {
     const error = await admission.operator
       .approve({ email: person.email })
       .catch((caught: unknown) => caught)
-    assert.instanceOf(error, InvalidArgumentsException)
+    assert.instanceOf(error, E_ADMISSION_USER_NOT_FOUND)
     assert.propertyVal(error, 'message', 'User not found')
     assert.isNull(await admission.record(person.id))
   })
@@ -111,7 +111,7 @@ test.group('admission operator', (group) => {
     const { admission } = await makeAdmission(kit)
     await assert.rejects(
       () => admission.operator.approve({ email: 'missing@example.test' }),
-      InvalidArgumentsException
+      E_ADMISSION_USER_NOT_FOUND
     )
     await assert.rejects(
       () => admission.operator.approve({ email: 'not-an-email' }),

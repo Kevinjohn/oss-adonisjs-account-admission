@@ -28,6 +28,7 @@ export function writeResult(command: BaseCommand, value: Record<string, unknown>
 
 const failureMessages: Record<string, string> = {
   E_ADMISSION_CONFLICT: 'The current admission record does not allow this operation',
+  E_ADMISSION_USER_NOT_FOUND: 'User not found',
   E_ADMISSION_POST_COMMIT: 'The change committed but a follow-up failed',
   E_ACCOUNT_KIT_CAPABILITY_DISABLED: 'Check that the required capability is enabled',
   E_ACCOUNT_KIT_EMAIL_ALREADY_REGISTERED: 'An account already uses that email address',
