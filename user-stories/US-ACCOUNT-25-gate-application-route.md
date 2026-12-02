@@ -5,7 +5,7 @@ As an application integrator, I want to require admission before a protected rou
 **Status:** Current
 **Access:** Valid credential, active account by default, and every enabled requirement.
 **Entry:** Attach `middleware.admission()` to the host route, or use `createAdmissionMiddleware(options)`.
-**Documentation:** [Account Admission guide](../README.md#gate-application-routes)
+**Documentation:** [Account Admission guide](../docs/guide/rules-and-routes.md#gate-product-routes)
 **Source:** [`src/middleware.ts`](../src/middleware.ts), [`src/service.ts`](../src/service.ts), [`src/domain.ts`](../src/domain.ts)
 
 ## Acceptance criteria

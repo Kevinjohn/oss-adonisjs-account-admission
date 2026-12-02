@@ -3,9 +3,9 @@
 As an application operator, I want to remove a waiting bootstrap approval so that the invitation will no longer convey that approval.
 
 **Status:** Operator
-**Access:** Trusted shell and valid email.
+**Access:** Trusted shell, approval enabled and valid email.
 **Entry:** Run `admission:bootstrap <email> --cancel`.
-**Documentation:** [Account Admission guide](../README.md#operate-the-approval-queue)
+**Documentation:** [Account Admission guide](../docs/guide/approval-operations.md)
 **Source:** [`commands/bootstrap.ts`](../commands/bootstrap.ts), [`src/operator.ts`](../src/operator.ts), [`src/operator_command.ts`](../src/operator_command.ts)
 
 ## Acceptance criteria
@@ -25,7 +25,8 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-  A["BootstrapAdmission.run cancel branch"] --> B["cancelBootstrap validates email"]
+  A["BootstrapAdmission.run cancel branch"] --> B["cancelBootstrap requires approval and validates email"]
+  B -->|Disabled or invalid email| X["Refuse without deleting"]
   B --> C["Delete matching bootstrap_email row with no user_id"]
   C --> D["writeResult reports cancelled or none"]
 ```

@@ -13,6 +13,7 @@ As an application operator, I want to configure the package in my AdonisJS app s
 | Configure flag          | Required/default/conditions                                                                                                                                    |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--migration-directory` | Optional when the path is known or can be chosen interactively. Supply the selected Lucid connection’s migration path for unattended use with ambiguous paths. |
+| `--env`                 | Optional, repeatable `NAME=value` assignments used to inspect the selected connection. Each name must be unique.                                               |
 | `--users-table`         | Optional. Defaults to `users`. Supply a plain SQL identifier for a different table.                                                                            |
 | `--user-id-type`        | Optional. Defaults to `integer`. Accepted values are `integer`, `string` and `uuid`.                                                                           |
 

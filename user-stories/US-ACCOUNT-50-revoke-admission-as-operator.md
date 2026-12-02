@@ -5,7 +5,7 @@ As an application operator, I want to revoke a selected account's approval from 
 **Status:** Operator
 **Access:** Trusted shell with approval enabled.
 **Entry:** Run `admission:revoke <email>`.
-**Documentation:** [Account Admission guide](../README.md#operate-the-approval-queue)
+**Documentation:** [Account Admission guide](../docs/guide/approval-operations.md)
 **Source:** [`commands/revoke.ts`](../commands/revoke.ts), [`src/operator.ts`](../src/operator.ts), [`src/decisions.ts`](../src/decisions.ts), [`src/events.ts`](../src/events.ts)
 
 ## Acceptance criteria
@@ -29,11 +29,11 @@ flowchart TD
 flowchart TD
   A["RevokeAdmission.run"] --> B["applyOperatorDecision calls lockSubject"]
   B --> C["applyTransition writes revoked with null actor"]
-  C --> D["Commit and deliver admission.revoked"]
+  C --> D["Commit and offer admission.revoked"]
   D --> E["Print result"]
   B -->|Refused| X["Reject before updating approval"]
   C -->|Invalid transition| Y["Throw E_ADMISSION_CONFLICT"]
-  D -->|Observer fails| Z["Surface committed failure; approval change remains"]
+  D -->|Observer or committed cleanup fails| Z["Surface committed failure; approval change remains"]
 ```
 
 **Code references:** [`commands/revoke.ts`](../commands/revoke.ts), [`src/operator.ts`](../src/operator.ts), [`src/decisions.ts`](../src/decisions.ts), [`src/events.ts`](../src/events.ts)

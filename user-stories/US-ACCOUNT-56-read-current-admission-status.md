@@ -5,7 +5,7 @@ As a signed-in account holder, I want to see which admission requirements I stil
 **Status:** Current
 **Access:** Valid sign-in; host status route reachable before admission.
 **Entry:** Call `admission.current(input)` using credential context from the request's guard.
-**Documentation:** [Account Admission guide](../README.md#gate-application-routes)
+**Documentation:** [Account Admission guide](../docs/guide/rules-and-routes.md#gate-product-routes)
 **Source:** [`src/service.ts`](../src/service.ts), [`src/domain.ts`](../src/domain.ts), [`src/store.ts`](../src/store.ts)
 
 ## Acceptance criteria
