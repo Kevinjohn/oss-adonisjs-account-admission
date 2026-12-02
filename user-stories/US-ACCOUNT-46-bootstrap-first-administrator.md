@@ -10,7 +10,7 @@ As an application operator, I want to issue a link with approval waiting for the
 
 ## Acceptance criteria
 
-- Supply an email and optionally a role of 1–64 characters; the role defaults to `owner`. A later bootstrap replaces the pending pair. When issuance returns a link, the command prints it with a bearer-link warning; a committed follow-up fault is reported separately. A replaced or cancelled waiting approval raises a conflict before the link is printed. Configure `withInvitationEvidence` so the matching invitation ID can claim the waiting approval when accepted. Other enabled requirements still apply.
+- Supply an email and a role of 1–64 characters. In Ace, omitting `--role` defaults to `owner`. Direct calls to `admission.operator.bootstrap` must supply `role`. A later bootstrap replaces the pending pair. When issuance returns a link, the command prints it with a bearer-link warning; a committed follow-up fault is reported separately. A replaced or cancelled waiting approval raises a conflict before the link is printed. Configure `withInvitationEvidence` so the matching invitation ID can claim the waiting approval when accepted. Other enabled requirements still apply.
 
 See [shared inputs, transitions and error boundaries](REFERENCE.md#approval-transitions-and-observers).
 
@@ -28,7 +28,8 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-  A["BootstrapAdmission.run or admission.operator.bootstrap"] --> V["bootstrapOperatorInvitation requires approval and validates email and role"]
+  A["BootstrapAdmission.run uses --role, default owner"] --> V["bootstrapOperatorInvitation requires approval and validates email and role"]
+  A2["Direct admission.operator.bootstrap supplies email and role"] --> V
   V -->|Invalid input or disabled approval| N["Refuse before issuing"]
   V --> B["Call kit.operator.invite in print mode"]
   B -->|Issuance refused| N
