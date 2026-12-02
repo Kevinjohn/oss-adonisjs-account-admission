@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.7.0 - 2026-12-02
+
+- Require Account Kit `0.15.0` exactly. Upgrade the packages together.
+
 - Approval requests leave approved, rejected and revoked records untouched. Admission checks
   require complete evidence and at least one enabled requirement.
 - The generated migration checks admission row kinds and evidence tuples. Approval records expose
