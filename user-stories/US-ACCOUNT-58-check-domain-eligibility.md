@@ -10,7 +10,7 @@ As an application integrator, I want to check a proposed address against the dom
 
 ## Acceptance criteria
 
-- Returns true if domain gating is disabled. Otherwise invalid addresses return false. The normalised domain must match an allowed entry exactly or match on a subdomain boundary when enabled. The route gate still requires stored confirmation when a domain requirement is enabled.
+- Returns true if domain gating is disabled. Otherwise the input must be a string and valid after trimming and lowercasing. The resulting address has 3–254 characters, exactly one `@`, text on both sides, and no whitespace. Invalid addresses return false. The normalised domain must match an allowed entry exactly or match on a subdomain boundary when enabled. The route gate still requires stored confirmation when a domain requirement is enabled.
 
 ## User flow
 
@@ -26,7 +26,9 @@ flowchart TD
 flowchart TD
   A["AccountAdmission.eligibleDomain"] --> B{"Domain rule enabled?"}
   B -->|No| C["Return true"]
-  B -->|Yes| D["extractEmailDomain validates and normalises"]
+  B -->|Yes| S{"String input?"}
+  S -->|No| X
+  S -->|Yes| D["Normalise input, then extractEmailDomain checks the address"]
   D -->|Invalid address| X["Return false"]
   D -->|Valid address| E["Return isDomainAllowed result"]
 ```

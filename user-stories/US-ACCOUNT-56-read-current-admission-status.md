@@ -10,14 +10,16 @@ As a signed-in account holder, I want to see which admission requirements I stil
 
 ## Acceptance criteria
 
-- Returns `{ account, decision }` under the current-account transaction. The decision includes only configured requirements and reports admission only when all pass. This read allows an inactive or unadmitted account to see its status when Account Kit accepts the credential.
+See [guard inputs and credential checks](REFERENCE.md#current-credentials).
+
+- Returns `{ account, decision }` under the current-account transaction. The decision includes only required rules and reports admission only when all pass. This read allows an inactive or unadmitted account to see its status when Account Kit accepts the credential.
 
 ## User flow
 
 ```mermaid
 flowchart TD
   A["Open the host status page"] --> B["Verify the current sign-in"]
-  B --> C["See which configured requirements are met"]
+  B --> C["See which required rules are met"]
   B -->|Refused| X["Handle the refusal without assuming success"]
 ```
 
@@ -27,7 +29,8 @@ flowchart TD
 flowchart TD
   A["AccountAdmission.current"] --> B["kit.authentication.withCurrent"]
   B --> C["Load user in supplied trx"]
-  C --> D["decide reads admission state and evaluateAdmission"]
+  C -->|User missing| V["Throw E_ACCOUNT_KIT_INVALID_SESSION"]
+  C --> D["decide reads admission state and calls evaluateAdmission"]
   D --> E["Return account and decision"]
   B -->|Credential fails| X["Propagate refusal"]
 ```
