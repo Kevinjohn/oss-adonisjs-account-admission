@@ -1,7 +1,7 @@
 {
   "name": "@kevinjohn/adonisjs-account-admission",
   "description": "Account admission gating, approval queues, domain allowlists and invitation evidence for AdonisJS apps on Account Kit",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "engines": {
     "node": ">=24.0.0"
   },

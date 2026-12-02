@@ -1,8 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.9.0 - 2026-12-02
 
-- Add `defineCommands({ exclude })` to omit selected Admission commands in `adonisrc.ts`.
+- Use `defineCommands({ exclude })` from `@kevinjohn/adonisjs-account-admission/define_commands`
+  to omit selected Admission commands in `adonisrc.ts`. Unknown or repeated command names raise
+  a configuration error. The existing `@kevinjohn/adonisjs-account-admission/commands` loader
+  still registers all Admission commands.
 
 ## 0.8.0 - 2026-12-02
 
