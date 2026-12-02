@@ -8,7 +8,8 @@
   `actorKind` so a deleted approver remains distinct from an operator command.
 - Invitation approval checks the locked inviter's current admission and decision policy.
   Bootstrap and invitation approvals are audited in the stored record as part of acceptance.
-  Decision actions check canonical account IDs for self-decisions before calling policy.
+  Decision actions check actor authority before loading the subject, then reject canonical
+  self-decisions before writing a decision.
 - Bootstrap cancellation requires enabled approval and leaves the Account Kit invitation usable.
   If a bootstrap loses its waiting approval after issue, the conflict preserves any safe
   Account Kit follow-up fault as its cause.

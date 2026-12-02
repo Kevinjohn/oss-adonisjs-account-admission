@@ -86,8 +86,8 @@ confirmed-address check while keeping admission rules). Read status on an ungate
 `admission.current(input)` from `@kevinjohn/adonisjs-account-admission/services/main`.
 
 Approval routes can pass a live credential verifier as `current` when listing or deciding.
-Decision policies receive the requested user ID after Admission rules out self-decisions using
-the adapter's canonical account IDs.
+Decision policies receive the requested user ID after actor eligibility and direct self-decision
+checks. Admission then loads the subject and rejects canonical self-decisions before writing.
 See the [approval route examples and policy migration](docs/guide/approval-operations.md#application-routes).
 
 ## Commands & errors

@@ -210,7 +210,7 @@ test.group('admission decisions', (group) => {
     const lock = account.users.lock
     account.users.lock = async (trx, id) => {
       acquired.push(id)
-      await lock(trx, id)
+      await lock(trx, id === 'starfire' ? actor.id : id)
     }
 
     await assert.rejects(
