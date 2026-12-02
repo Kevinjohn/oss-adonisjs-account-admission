@@ -1,6 +1,6 @@
 # Account Admission user stories
 
-This catalogue covers 21 package actions at source baseline `69e5b32`. It carries forward the story IDs and paths from the Account Kit extraction where they match, and adds entries for separately reachable actions.
+This catalogue covers 21 package actions at source baseline `23e8d06`. It carries forward the story IDs and paths from the Account Kit extraction where they match, and adds entries for separately reachable actions.
 
 | Story                                                                 | Action                                     | Status                        |
 | --------------------------------------------------------------------- | ------------------------------------------ | ----------------------------- |

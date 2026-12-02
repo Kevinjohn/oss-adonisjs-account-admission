@@ -21,7 +21,7 @@ See [shared inputs, transitions and error boundaries](REFERENCE.md#approval-tran
 ```mermaid
 flowchart TD
   A["Choose an optional status and page size"] --> B["Request a page of records"]
-  B --> C["Verify the live credential and check permission"]
+  B --> C["Verify the supplied credential mode and check permission"]
   B -->|Invalid options| X["Correct the options before retrying"]
   C -->|Refused| Y["Receive no records"]
   C -->|Allowed| D["Read the returned page"]
@@ -40,7 +40,7 @@ flowchart TD
   C -->|Invalid or mismatched| Y["Throw E_ADMISSION_FORBIDDEN"]
   C --> D["Load actor and check admission and authorize.list"]
   D -->|Not admitted or denied| Y
-  D -->|Unknown actor| U["Throw InvalidArgumentsException"]
+  D -->|Unknown actor| U["Throw E_ADMISSION_UNKNOWN_ACTOR"]
   D -->|Allowed| E["Query bound rows in creation and ID order with captured filters"]
   E --> F["Resolve accounts for the page and skip missing accounts"]
   F -->|All missing, more rows| E

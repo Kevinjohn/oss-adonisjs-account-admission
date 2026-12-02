@@ -5,7 +5,7 @@ As an application integrator, I want to read saved admission state for an accoun
 **Status:** Current
 **Access:** Host code authorises access to the target ID.
 **Entry:** Call `admission.record(userId, trx?)`.
-**Documentation:** [Account Admission guide](../README.md#gate-application-routes)
+**Documentation:** [Account Admission guide](../docs/guide/rules-and-routes.md#gate-product-routes)
 **Source:** [`src/service.ts`](../src/service.ts), [`src/store.ts`](../src/store.ts), [`src/domain.ts`](../src/domain.ts)
 
 ## Acceptance criteria

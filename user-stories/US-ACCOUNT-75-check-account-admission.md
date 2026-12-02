@@ -5,7 +5,7 @@ As an application integrator, I want to evaluate admission for a selected accoun
 **Status:** Current
 **Access:** Trusted server code; caller holds the account lock for `decide`.
 **Entry:** Call `admission.isAdmitted(userId, trx?)` or `admission.decide(user, trx)` when you already hold the user's lock.
-**Documentation:** [Application route and service integration](../README.md#gate-application-routes)
+**Documentation:** [Application route and service integration](../docs/guide/rules-and-routes.md#gate-product-routes)
 **Source:** [Admission methods](../src/service.ts), [requirements](../src/domain.ts), [admission store](../src/store.ts)
 
 ## Acceptance criteria

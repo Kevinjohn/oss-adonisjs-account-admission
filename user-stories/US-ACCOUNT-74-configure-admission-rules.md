@@ -26,7 +26,7 @@ flowchart TD
 ```mermaid
 flowchart TD
   A["defineConfig creates config provider"] --> B["AdmissionProvider registers lazy singleton and admission alias"]
-  B --> C["Resolving AccountAdmission invokes the config provider with the app"]
+  B --> C["Provider boot or service resolution invokes the config provider with the app"]
   C --> D["resolveAdmissionConfig validates requirements and resolves the optional guard"]
   D --> E["Construct and wrap AccountAdmission"]
   D -->|Invalid rules or guard| X["Reject service resolution"]

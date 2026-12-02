@@ -5,7 +5,7 @@ As an application integrator, I want to clear an account's Admission references 
 **Status:** Current
 **Access:** Host registers the Account Kit deletion hook.
 **Entry:** Set `onAccountDeletingTransaction: withAdmissionCleanup(next?)`.
-**Documentation:** [Account Admission guide](../README.md#install-and-configure)
+**Documentation:** [Account Admission guide](../docs/guide/rules-and-routes.md#record-evidence-and-clean-up-on-deletion)
 **Source:** [`src/hooks.ts`](../src/hooks.ts), [`src/store.ts`](../src/store.ts)
 
 ## Acceptance criteria

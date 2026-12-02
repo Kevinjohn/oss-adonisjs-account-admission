@@ -20,7 +20,7 @@ See [shared inputs, transitions and error boundaries](REFERENCE.md#approval-tran
 
 ```mermaid
 flowchart TD
-  A["Select an approved account to revoke"] --> B["Verify the live credential and check permission"]
+  A["Select an approved account to revoke"] --> B["Verify the supplied credential mode and check permission"]
   B -->|Refused| X["Handle the refusal"]
   B -->|Allowed| C["Check that the target exists and the change is permitted"]
   C -->|Missing or invalid state| X
@@ -35,7 +35,7 @@ flowchart TD
   A["AccountAdmission.revoke"] --> B["decideAdmission captures inputs and requires approval"]
   B -->|Approval disabled| N["Throw InvalidArgumentsException"]
   B --> C["Lock the supplied IDs in string order"]
-  C --> D["verifyActorCredential revalidates live credentials in the transaction"]
+  C --> D["verifyActorCredential checks live credentials or accepts trusted mode in the transaction"]
   D -->|Invalid or mismatched| X["Throw E_ADMISSION_FORBIDDEN"]
   D --> E["Load actor and check admission and direct self-decision"]
   E -->|Unknown actor| U["Throw E_ADMISSION_UNKNOWN_ACTOR"]

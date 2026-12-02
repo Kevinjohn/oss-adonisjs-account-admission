@@ -5,7 +5,7 @@ As an application operator, I want to record invitation evidence for an existing
 **Status:** Operator
 **Access:** Trusted shell with `invitation` configured (`{ required: true }` or `{ required: false }`). When `invitation` is omitted, the command exits non-zero and points operators to `admission:approve`.
 **Entry:** Run `admission:grant-invitation <email> [--role <role>]`.
-**Documentation:** [Account Admission guide](../README.md#operate-the-approval-queue)
+**Documentation:** [Account Admission guide](../docs/guide/approval-operations.md)
 **Source:** [`commands/grant_invitation.ts`](../commands/grant_invitation.ts), [`src/operator.ts`](../src/operator.ts), [`src/events.ts`](../src/events.ts)
 
 ## Acceptance criteria
@@ -29,7 +29,9 @@ flowchart TD
 flowchart TD
   A["GrantInvitationEvidence.run"] --> B["grantOperatorInvitation validates options and lockSubject reloads account"]
   B --> C["Refuse existing evidence or upsert operator evidence"]
-  C --> D["Commit and deliver admission.invitation_granted"]
+  C --> D["Commit and offer admission.invitation_granted to onEvent"]
+  D -->|Success| E["Print grant result"]
+  D -->|Observer or committed cleanup fails| Z["Report committed failure; inspect record before retrying"]
   C -->|Existing evidence| X["Throw E_ADMISSION_CONFLICT"]
 ```
 

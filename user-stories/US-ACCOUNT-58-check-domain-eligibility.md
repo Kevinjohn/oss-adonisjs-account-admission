@@ -5,7 +5,7 @@ As an application integrator, I want to check a proposed address against the dom
 **Status:** Current
 **Access:** Host code uses `eligibleDomain` for a domain-only indication.
 **Entry:** Call `admission.eligibleDomain(email)`.
-**Documentation:** [Account Admission guide](../README.md#gate-application-routes)
+**Documentation:** [Account Admission guide](../docs/guide/rules-and-routes.md#gate-product-routes)
 **Source:** [`src/service.ts`](../src/service.ts), [`src/domain.ts`](../src/domain.ts)
 
 ## Acceptance criteria

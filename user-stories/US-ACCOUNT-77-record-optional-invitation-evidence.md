@@ -10,10 +10,10 @@ As an application integrator or operator, I want to enable optional invitation e
 
 ## Acceptance criteria
 
-- `defineConfig` accepts `invitation: { required: false }` when paired with at least one required rule (`domains`, `invitation: { required: true }`, or `approval`), and rejects `invitation: { required: false }` on its own with `InvalidArgumentsException`.
+- `defineConfig` accepts `invitation: { required: false }` when paired with at least one required rule (`domains` or `approval`), and rejects `invitation: { required: false }` on its own with `InvalidArgumentsException`.
 - With `invitation: { required: false }`, `evaluateAdmission` does not gate admission on invitation evidence and omits `requirements.invitation` from `AdmissionDecision`, while `admission.record(userId)` and `admission.list(...)` still report stored invitation evidence.
 - With `invitation: { required: false }`, `admission.operator.grantInvitation` and `admission:grant-invitation` record optional operator evidence (`source: 'operator'`), emit `admission.invitation_granted`, and still reject duplicate evidence with `E_ADMISSION_CONFLICT`.
-- When `invitation` is omitted from `config/admission.ts`, `admission.operator.grantInvitation` throws `InvalidArgumentsException` and `admission:grant-invitation` exits `1` with one stderr line stating that the installation does not use invitation evidence and directing operators to `admission:approve`.
+- When `invitation` is omitted from `config/admission.ts`, `admission.operator.grantInvitation` throws `E_ADMISSION_INVITATION_DISABLED` (an `InvalidArgumentsException`) and `admission:grant-invitation` exits `1` with one stderr line stating that the installation does not use invitation evidence and directing operators to `admission:approve`.
 - Applications using `invitation: { required: true }` behave unchanged.
 
 ## User flow
@@ -34,8 +34,8 @@ flowchart TD
   B --> C["evaluateAdmission checks config.invitation?.required"]
   B --> D["GrantInvitationEvidence.run -> grantOperatorInvitation"]
   D -->|"config.invitation present"| E["Record operator evidence and emit admission.invitation_granted"]
-  D -->|"config.invitation is null"| F["Throw InvalidArgumentsException(INVITATION_DISABLED_MESSAGE)"]
-  F --> G["completeOperatorCommand logs INVITATION_DISABLED_MESSAGE on stderr and exits 1"]
+  D -->|"config.invitation is null"| F["Throw E_ADMISSION_INVITATION_DISABLED"]
+  F --> G["completeOperatorCommand logs E_ADMISSION_INVITATION_DISABLED and its message on stderr and exits 1"]
 ```
 
 **Code references:** [`src/config.ts`](../src/config.ts), [`src/domain.ts`](../src/domain.ts), [`src/operator.ts`](../src/operator.ts), [`src/operator_command.ts`](../src/operator_command.ts), [`src/types.ts`](../src/types.ts), [`commands/grant_invitation.ts`](../commands/grant_invitation.ts)
