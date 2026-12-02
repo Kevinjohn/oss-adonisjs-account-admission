@@ -4,7 +4,7 @@ As an admitted approver, I want to approve another account so that it can meet t
 
 **Status:** Current
 **Access:** Approval enabled. Use a host-derived, admitted actor distinct from the target. `authorize.decide` must allow the requested ID.
-**Entry:** Call `admission.approve({ actorId, userId, current? })` from authorised host code.
+**Entry:** Call `admission.approve({ ...actor, userId })` from authorised host code.
 **Documentation:** [Approval operations](../docs/guide/approval-operations.md#application-routes)
 **Source:** [`src/service.ts`](../src/service.ts), [`src/decisions.ts`](../src/decisions.ts), [`src/actor_credential.ts`](../src/actor_credential.ts), [`src/events.ts`](../src/events.ts)
 
@@ -20,7 +20,7 @@ See [shared inputs, transitions and error boundaries](REFERENCE.md#approval-tran
 
 ```mermaid
 flowchart TD
-  A["Select an account to approve"] --> B["Recheck the credential when configured and verify permission"]
+  A["Select an account to approve"] --> B["Verify the live credential and check permission"]
   B -->|Refused| X["Handle the refusal"]
   B -->|Allowed| C["Check that the target exists and the change is permitted"]
   C -->|Missing or invalid state| X
@@ -34,10 +34,10 @@ flowchart TD
 flowchart TD
   A["AccountAdmission.approve"] --> B["decideAdmission captures inputs and requires approval"]
   B -->|Approval disabled| N["Throw InvalidArgumentsException"]
-  B --> C["Lock actor and requested target in string ID order"]
-  C --> D["verifyActorCredential checks any supplied current in the transaction"]
+  B --> C["Lock the supplied IDs in string order"]
+  C --> D["verifyActorCredential revalidates live credentials in the transaction"]
   D -->|Invalid or mismatched| X["Throw E_ADMISSION_FORBIDDEN"]
-  D --> E["Load actor and check admission and self-decision"]
+  D --> E["Load actor and check admission and direct self-decision"]
   E -->|Unknown actor| U["Throw E_ADMISSION_UNKNOWN_ACTOR"]
   E -->|Not admitted or self-decision| X
   E --> F["Call authorize.decide with actor, requested userId and trx context"]

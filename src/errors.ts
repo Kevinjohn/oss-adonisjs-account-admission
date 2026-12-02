@@ -1,4 +1,4 @@
-import { Exception } from '@adonisjs/core/exceptions'
+import { Exception, InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import type { AdmissionConflictReason, AdmissionDecision } from './types.ts'
 
 class AdmissionException extends Exception {
@@ -57,6 +57,16 @@ class AdmissionInvalidListQueryException extends AdmissionException {
   static message = 'Invalid admission list query'
 }
 
+class AdmissionInvitationDisabledException extends InvalidArgumentsException {
+  static code = 'E_ADMISSION_INVITATION_DISABLED'
+  static message =
+    'This installation does not use invitation evidence. Run admission:approve to admit a waiting account.'
+
+  constructor() {
+    super(AdmissionInvitationDisabledException.message)
+  }
+}
+
 /** Failures observed after an admission transaction committed. */
 export type AdmissionPostCommitCause =
   | { kind: 'transaction'; transaction: unknown }
@@ -90,5 +100,7 @@ export const E_ADMISSION_USER_NOT_FOUND = AdmissionUserNotFoundException
 export const E_ADMISSION_UNKNOWN_ACTOR = AdmissionUnknownActorException
 /** A listing filter, limit or cursor is not valid. */
 export const E_ADMISSION_INVALID_LIST_QUERY = AdmissionInvalidListQueryException
+/** The installation did not configure invitation evidence. */
+export const E_ADMISSION_INVITATION_DISABLED = AdmissionInvitationDisabledException
 /** The operation committed before a follow-up failed. */
 export const E_ADMISSION_POST_COMMIT = AdmissionPostCommitException

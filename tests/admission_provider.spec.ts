@@ -64,8 +64,8 @@ test.group('admission provider', (group) => {
     const actor = await insertUser(kit, { email: 'jessica.drew@example.test' })
     const user = await insertUser(kit, { email: 'gwen.stacy@example.test' })
     await first.operator.approve({ email: actor.email })
-    await first.approve({ actorId: actor.id, userId: user.id })
-    await first.list({ actorId: actor.id })
+    await first.approve({ credential: 'trusted', actorId: actor.id, userId: user.id })
+    await first.list({ credential: 'trusted', actorId: actor.id })
     assert.deepEqual(decisions, [1, 2])
 
     assert.isTrue(await singleton.default.isAdmitted(user.id))

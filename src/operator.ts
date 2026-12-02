@@ -10,7 +10,11 @@ import {
   type AdmissionTransition,
 } from './decisions.ts'
 import { normalizeEmail, readAdmissionEvidence, requireApproval, requireEmail } from './domain.ts'
-import { E_ADMISSION_CONFLICT, E_ADMISSION_USER_NOT_FOUND } from './errors.ts'
+import {
+  E_ADMISSION_CONFLICT,
+  E_ADMISSION_INVITATION_DISABLED,
+  E_ADMISSION_USER_NOT_FOUND,
+} from './errors.ts'
 import { withAdmissionEvent } from './events.ts'
 import {
   admissionTable,
@@ -70,9 +74,6 @@ export async function applyOperatorDecision(
   )
 }
 
-export const INVITATION_DISABLED_MESSAGE =
-  'This installation does not use invitation evidence. Run admission:approve to admit a waiting account.'
-
 /**
  * Record operator invitation evidence for an existing account. `role` is stored on the record
  * only; it grants nothing. Refuses an account that already has evidence.
@@ -83,7 +84,7 @@ export async function grantOperatorInvitation(
   deps: AdmissionDependencies,
   input: { email: string; role?: string }
 ): Promise<AdmissionRecord> {
-  if (!deps.config.invitation) throw new InvalidArgumentsException(INVITATION_DISABLED_MESSAGE)
+  if (!deps.config.invitation) throw new E_ADMISSION_INVITATION_DISABLED()
   if (input.role !== undefined) requireRole(input.role)
   const operationId = randomUUID()
   return withAdmissionEvent(

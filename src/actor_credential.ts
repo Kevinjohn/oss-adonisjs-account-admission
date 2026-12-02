@@ -1,18 +1,21 @@
-import type { Trx, UserId } from '@kevinjohn/adonisjs-account-kit/types'
+import type { Trx } from '@kevinjohn/adonisjs-account-kit/types'
 import { E_ADMISSION_FORBIDDEN } from './errors.ts'
 import type { AdmissionActorInput } from './types.ts'
 
-/** Revalidate the caller's credential after acquiring the operation's account locks. */
-export async function verifyActorCredential(
-  actorId: UserId,
-  current: AdmissionActorInput['current'],
-  trx: Trx
-): Promise<void> {
-  if (current === undefined) return
-  const userId = await current({ actorId, trx })
-  if (
-    (typeof userId !== 'number' && typeof userId !== 'string') ||
-    String(userId) !== String(actorId)
-  )
-    throw new E_ADMISSION_FORBIDDEN()
+/** Capture credential inputs at entry for verification after acquiring the account locks. */
+export function captureActorCredential(input: AdmissionActorInput) {
+  const { actorId, credential, current } = input
+  return {
+    actorId,
+    async verifyActorCredential(trx: Trx): Promise<void> {
+      if (credential === 'trusted' && current === undefined) return
+      if (credential !== 'live' || typeof current !== 'function') throw new E_ADMISSION_FORBIDDEN()
+      const userId = await current.call(input, { actorId, trx })
+      if (
+        (typeof userId !== 'number' && typeof userId !== 'string') ||
+        String(userId) !== String(actorId)
+      )
+        throw new E_ADMISSION_FORBIDDEN()
+    },
+  }
 }

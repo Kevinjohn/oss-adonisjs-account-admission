@@ -7,13 +7,14 @@ the first request timestamp. An initial undecided request emits `admission.reque
 Repeated requests keep the original timestamp. Requests from decided accounts leave their records
 unchanged.
 
-Use `admission.list({ actorId, status, cursor, limit })` from an owner or approver route. Derive
-`actorId` from the host's authenticated context. The package checks the actor's admission and calls
+Use `admission.list({ ...actor, status, cursor, limit })` from an owner or approver route. Derive
+`actor.actorId` from the host's authenticated context. The package checks the actor's admission and calls
 `authorize.list(actor, { trx })`. `status: 'pending'` lists requested accounts with no decision.
 Omit `status` for records of all states. `limit` defaults to 25 and accepts 1–100. Pass
-`nextCursor` back unchanged for the next page. A null cursor ends pagination.
+`nextCursor` back unchanged for the next page. A null cursor ends pagination. A page may be shorter
+than the limit if the account adapter could no longer find some accounts.
 
-Call `approve`, `reject` or `revoke` with `{ actorId, userId }`. The service checks the actor and
+Call `approve`, `reject` or `revoke` with `{ ...actor, userId }`. The service checks the actor and
 calls `authorize.decide(actor, userId, { trx })` before loading the target account. A denied actor
 gets `E_ADMISSION_FORBIDDEN` for any target. An allowed actor gets `E_ADMISSION_USER_NOT_FOUND`
 for a missing target. Self-decisions are forbidden.
@@ -30,13 +31,14 @@ Use the supplied transaction for reads in both policy callbacks.
 
 ### Revalidate a route credential
 
-Pass `current` to check the credential again before an approval decision or a queue read. The
+Pass `credential: 'live'` and `current` to check the credential again before a decision or queue read. The
 callback receives the operation's `trx` after Admission acquires its account locks. Return the
 live credential's user ID, or `null` if it is invalid. The operation refuses a mismatched user ID.
 
 ```ts
 const actor = {
   actorId: authenticatedUser.id,
+  credential: 'live',
   current: ({ trx }) => credentialStore.verifyAndLock(authenticatedCredential, trx),
 } satisfies AdmissionActorInput
 
@@ -49,7 +51,9 @@ Import `AdmissionActorInput` from `@kevinjohn/adonisjs-account-admission/types`.
 live credential state through `trx` and lock a separate credential row when one exists. Keep
 verification safe to repeat, since the transaction may retry. Account Kit's
 `authentication.current` and `authentication.withCurrent` each open their own transaction.
-Use a verifier that accepts the supplied `trx`. Trusted server-side callers may omit `current`.
+Use a verifier that accepts the supplied `trx`. Trusted server-side callers can pass
+`{ actorId, credential: 'trusted' }` when they guarantee the credential stays valid throughout
+the operation. Admission still acquires its account locks and runs the authorization policy.
 
 ### Transitions
 
@@ -79,7 +83,8 @@ Run these commands from a trusted shell. They use the operator service and do no
 application's approval-authorisation callbacks. Approve, revoke and bootstrap require approval to
 be enabled. Bootstrap also uses Account Kit's invitation capability. The grant command requires
 `invitation` to be configured (`{ required: true }` or `{ required: false }` for optional evidence);
-when `invitation` is omitted, it exits non-zero and points operators to `admission:approve`.
+when `invitation` is omitted, it exits non-zero with `E_ADMISSION_INVITATION_DISABLED` and points
+operators to `admission:approve`.
 
 Bootstrap prints a secret invitation link. Share it through a trusted channel. A later bootstrap
 replaces the pending pair. With the [invitation acceptance hook](rules-and-routes.md#record-evidence-and-clean-up-on-deletion)

@@ -47,43 +47,24 @@ test.group('admission decisions', (group) => {
     const actor = await owner()
     const subject = await insertUser(kit, { email: 'subject@example.test' })
 
-    const approved = await admission.approve({ actorId: actor.id, userId: subject.id })
+    const input = { credential: 'trusted', actorId: actor.id, userId: subject.id } as const
+    const approved = await admission.approve(input)
     assert.equal(approved.approval?.status, 'approved')
     assert.equal(approved.approval?.actorId, actor.id)
     assert.equal(approved.email, 'subject@example.test')
-    await assert.rejects(
-      () => admission.approve({ actorId: actor.id, userId: subject.id }),
-      E_ADMISSION_CONFLICT
-    )
-    await assert.rejects(
-      () => admission.reject({ actorId: actor.id, userId: subject.id }),
-      E_ADMISSION_CONFLICT
-    )
-    assert.equal(
-      // eslint-disable-next-line @unicorn/no-await-expression-member -- Assert the result at the call site.
-      (await admission.revoke({ actorId: actor.id, userId: subject.id })).approval?.status,
-      'revoked'
-    )
-    await assert.rejects(
-      () => admission.revoke({ actorId: actor.id, userId: subject.id }),
-      E_ADMISSION_CONFLICT
-    )
-    assert.equal(
-      // eslint-disable-next-line @unicorn/no-await-expression-member -- Assert the result at the call site.
-      (await admission.approve({ actorId: actor.id, userId: subject.id })).approval?.status,
-      'approved'
-    )
+    await assert.rejects(() => admission.approve(input), E_ADMISSION_CONFLICT)
+    await assert.rejects(() => admission.reject(input), E_ADMISSION_CONFLICT)
+    const revoked = await admission.revoke(input)
+    assert.equal(revoked.approval?.status, 'revoked')
+    await assert.rejects(() => admission.revoke(input), E_ADMISSION_CONFLICT)
+    const restored = await admission.approve(input)
+    assert.equal(restored.approval?.status, 'approved')
 
     const fresh = await insertUser(kit, { email: 'fresh@example.test' })
-    await assert.rejects(
-      () => admission.revoke({ actorId: actor.id, userId: fresh.id }),
-      E_ADMISSION_CONFLICT
-    )
-    assert.equal(
-      // eslint-disable-next-line @unicorn/no-await-expression-member -- Assert the result at the call site.
-      (await admission.reject({ actorId: actor.id, userId: fresh.id })).approval?.status,
-      'rejected'
-    )
+    const freshInput = { ...input, userId: fresh.id }
+    await assert.rejects(() => admission.revoke(freshInput), E_ADMISSION_CONFLICT)
+    const rejected = await admission.reject(freshInput)
+    assert.equal(rejected.approval?.status, 'rejected')
     assert.deepEqual(
       events.map((event) => [event.type, event.userId, 'actorId' in event ? event.actorId : null]),
       [
@@ -102,18 +83,18 @@ test.group('admission decisions', (group) => {
     const subject = await insertUser(kit, { email: 'subject@example.test' })
     const { admission } = await makeAdmission(kit, approvalOnly)
     await assert.rejects(
-      () => admission.approve({ actorId: actor.id, userId: actor.id }),
+      () => admission.approve({ credential: 'trusted', actorId: actor.id, userId: actor.id }),
       E_ADMISSION_FORBIDDEN
     )
 
     const pending = await insertUser(kit, { email: 'pending@example.test' })
     await assert.rejects(
-      () => admission.approve({ actorId: pending.id, userId: subject.id }),
+      () => admission.approve({ credential: 'trusted', actorId: pending.id, userId: subject.id }),
       E_ADMISSION_FORBIDDEN
     )
     await writeAdmissionRow(kit, actor.id, { approval: 'revoked' })
     await assert.rejects(
-      () => admission.approve({ actorId: actor.id, userId: subject.id }),
+      () => admission.approve({ credential: 'trusted', actorId: actor.id, userId: subject.id }),
       E_ADMISSION_FORBIDDEN
     )
     await writeAdmissionRow(kit, actor.id, { approval: 'approved' })
@@ -132,7 +113,7 @@ test.group('admission decisions', (group) => {
       },
     })
     await assert.rejects(
-      () => denying.approve({ actorId: actor.id, userId: subject.id }),
+      () => denying.approve({ credential: 'trusted', actorId: actor.id, userId: subject.id }),
       E_ADMISSION_FORBIDDEN
     )
     assert.deepEqual(seen, [[actor.id, subject.id, true]])
@@ -155,7 +136,11 @@ test.group('admission decisions', (group) => {
     for (const transition of transitions) {
       for (const actorId of [actor.id, pending.id]) {
         for (const userId of [subject.id, missingId]) {
-          const error = await admission[transition]({ actorId, userId }).catch((caught) => caught)
+          const error = await admission[transition]({
+            credential: 'trusted',
+            actorId,
+            userId,
+          }).catch((caught) => caught)
           assert.instanceOf(error, E_ADMISSION_FORBIDDEN)
           assert.include(error, {
             status: 403,
@@ -169,11 +154,17 @@ test.group('admission decisions', (group) => {
     allowed = true
     for (const transition of transitions) {
       await assert.rejects(
-        () => admission[transition]({ actorId: actor.id, userId: missingId }),
+        () =>
+          admission[transition]({ credential: 'trusted', actorId: actor.id, userId: missingId }),
         'User not found'
       )
       await assert.rejects(
-        () => admission[transition]({ actorId: actor.id, userId: String(actor.id) }),
+        () =>
+          admission[transition]({
+            credential: 'trusted',
+            actorId: actor.id,
+            userId: String(actor.id),
+          }),
         E_ADMISSION_FORBIDDEN
       )
     }
@@ -212,9 +203,13 @@ test.group('admission decisions', (group) => {
       acquired.push(id)
       await lock(trx, id === 'starfire' ? actor.id : id)
     }
-
     await assert.rejects(
-      () => admission.approve({ actorId: actor.id, userId: String(actor.id) }),
+      () =>
+        admission.approve({
+          credential: 'trusted',
+          actorId: actor.id,
+          userId: String(actor.id),
+        }),
       E_ADMISSION_FORBIDDEN
     )
     assert.deepEqual(acquired, [actor.id])
@@ -222,7 +217,7 @@ test.group('admission decisions', (group) => {
 
     acquired.length = 0
     await assert.rejects(
-      () => admission.revoke({ actorId: actor.id, userId: 'starfire' }),
+      () => admission.revoke({ credential: 'trusted', actorId: actor.id, userId: 'starfire' }),
       E_ADMISSION_FORBIDDEN
     )
     assert.deepEqual(consulted, ['starfire'])
@@ -238,7 +233,7 @@ test.group('admission decisions', (group) => {
     await writeAdmissionRow(kit, person.id, { requested: true })
     let credentialTransaction: Trx | undefined
     let authorizations = 0
-    const { admission } = await makeAdmission(kit, {
+    const { account, admission } = await makeAdmission(kit, {
       approval: {
         required: true,
         authorize: {
@@ -255,27 +250,39 @@ test.group('admission decisions', (group) => {
         },
       },
     })
+    const lockedByTransaction = new WeakMap<Trx, UserId[]>()
+    const lock = account.users.lock
+    account.users.lock = async (trx, id) => {
+      await lock(trx, id)
+      lockedByTransaction.set(trx, [...(lockedByTransaction.get(trx) ?? []), id])
+    }
     await kit.db.table('auth_access_tokens').multiInsert([
       { ...accessTokenDefaults, hash: 'actor-token', tokenable_id: actor.id },
       { ...accessTokenDefaults, hash: 'other-token', tokenable_id: other.id },
     ])
     let token = 'actor-token'
+    let expectedLocks = [actor.id]
     const current: AdmissionActorInput['current'] = async ({ actorId, trx }) => {
       assert.equal(actorId, actor.id)
       assert.isTrue(trx.isTransaction)
+      assert.sameMembers(lockedByTransaction.get(trx) ?? [], expectedLocks)
       credentialTransaction = trx
       const query = trx.from('auth_access_tokens').where('hash', token)
       if (locksRows) query.forUpdate()
       const row = await query.first()
       return row?.tokenable_id ?? null
     }
-    const list = () => admission.list({ actorId: actor.id, current, status: 'pending' })
+    const list = () => {
+      expectedLocks = [actor.id]
+      return admission.list({ credential: 'live', actorId: actor.id, current, status: 'pending' })
+    }
     const page = await list()
     assert.deepEqual(
       page.items.map(({ userId }) => userId),
       [person.id]
     )
-    const input = { actorId: actor.id, current, userId: person.id }
+    const input = { credential: 'live', actorId: actor.id, current, userId: person.id } as const
+    expectedLocks = [actor.id, person.id]
     const approved = await admission.approve(input)
     assert.equal(approved.approval?.status, 'approved')
     const revoked = await admission.revoke(input)
@@ -283,17 +290,85 @@ test.group('admission decisions', (group) => {
 
     token = 'other-token'
     await assert.rejects(list, E_ADMISSION_FORBIDDEN)
+    expectedLocks = [actor.id, person.id]
     for (const transition of transitions)
       await assert.rejects(() => admission[transition](input), E_ADMISSION_FORBIDDEN)
 
     token = 'actor-token'
     await kit.db.from('auth_access_tokens').where('hash', token).delete()
     await assert.rejects(list, E_ADMISSION_FORBIDDEN)
+    expectedLocks = [actor.id, person.id]
     for (const transition of transitions)
       await assert.rejects(() => admission[transition](input), E_ADMISSION_FORBIDDEN)
 
     assert.equal(authorizations, 3)
     assert.equal(await status(person), 'revoked')
+  })
+
+  test('refuses actor inputs that do not match a credential mode before authorizing or writing', async ({
+    assert,
+  }) => {
+    const actor = await owner('storm@xmen.test')
+    const subject = await insertUser(kit, { email: 'rogue@xmen.test' })
+    await writeAdmissionRow(kit, subject.id, { requested: true })
+    const { admission } = await makeAdmission(kit, {
+      approval: {
+        required: true,
+        authorize: {
+          decide: async () => assert.fail('an invalid credential reached the decision policy'),
+          list: async () => assert.fail('an invalid credential reached the listing policy'),
+        },
+      },
+    })
+    for (const credential of [
+      {},
+      { credential: 'live' },
+      { credential: 'trusted', current: async () => actor.id },
+    ]) {
+      const input = {
+        actorId: actor.id,
+        userId: subject.id,
+        ...credential,
+      } as AdmissionActorInput & { userId: UserId }
+      await assert.rejects(() => admission.list(input), E_ADMISSION_FORBIDDEN)
+      await assert.rejects(() => admission.approve(input), E_ADMISSION_FORBIDDEN)
+    }
+    assert.isNull(await status(subject))
+  })
+
+  test('reads live credentials from class accessors and methods', async ({ assert }) => {
+    const actor = await owner('storm@xmen.test')
+    const subject = await insertUser(kit, { email: 'iceman@xmen.test' })
+    await writeAdmissionRow(kit, subject.id, { requested: true })
+    const { admission } = await makeAdmission(kit, approvalOnly)
+    let actorIdReads = 0
+    class ApproverInput {
+      credential = 'live' as const
+      userId = subject.id
+      status = 'pending' as const
+
+      get actorId() {
+        actorIdReads++
+        return actor.id
+      }
+
+      async current() {
+        assert.equal(actorIdReads, 1)
+        return this.actorId
+      }
+    }
+
+    const input = new ApproverInput()
+    const page = await admission.list(input)
+    assert.deepEqual(
+      page.items.map(({ userId }) => userId),
+      [subject.id]
+    )
+    assert.equal(actorIdReads, 2)
+    actorIdReads = 0
+    const record = await admission.approve(input)
+    assert.equal(record.approval?.status, 'approved')
+    assert.equal(actorIdReads, 2)
   })
 
   test('a decision keeps the actor and subject it locked at entry', async ({ assert }) => {
@@ -319,6 +394,7 @@ test.group('admission decisions', (group) => {
     const entered = Promise.withResolvers<void>()
     const resume = Promise.withResolvers<void>()
     const input = {
+      credential: 'live' as const,
       actorId: actor.id,
       userId: subject.id,
       async current() {
@@ -361,6 +437,7 @@ test.group('admission decisions', (group) => {
     const entered = Promise.withResolvers<void>()
     const resume = Promise.withResolvers<void>()
     const input = {
+      credential: 'live' as const,
       actorId: actor.id,
       status: 'approved' as 'approved' | 'revoked',
       async current() {
@@ -387,20 +464,20 @@ test.group('admission decisions', (group) => {
     const actor = await owner()
     const { admission } = await makeAdmission(kit, approvalOnly)
     await assert.rejects(
-      () => admission.approve({ actorId: actor.id, userId: 999_999 }),
+      () => admission.approve({ credential: 'trusted', actorId: actor.id, userId: 999_999 }),
       E_ADMISSION_USER_NOT_FOUND
     )
     const subject = await insertUser(kit, { email: 'subject@example.test' })
     await assert.rejects(
-      () => admission.approve({ actorId: 999_999, userId: subject.id }),
+      () => admission.approve({ credential: 'trusted', actorId: 999_999, userId: subject.id }),
       E_ADMISSION_UNKNOWN_ACTOR
     )
     const { admission: noApproval } = await makeAdmission(kit, { invitation: { required: true } })
     for (const run of [
-      () => noApproval.approve({ actorId: actor.id, userId: subject.id }),
-      () => noApproval.reject({ actorId: actor.id, userId: subject.id }),
-      () => noApproval.revoke({ actorId: actor.id, userId: subject.id }),
-      () => noApproval.list({ actorId: actor.id }),
+      () => noApproval.approve({ credential: 'trusted', actorId: actor.id, userId: subject.id }),
+      () => noApproval.reject({ credential: 'trusted', actorId: actor.id, userId: subject.id }),
+      () => noApproval.revoke({ credential: 'trusted', actorId: actor.id, userId: subject.id }),
+      () => noApproval.list({ credential: 'trusted', actorId: actor.id }),
       () => noApproval.request({ userId: subject.id, revision: null }),
       () => noApproval.operator.approve({ email: subject.email }),
       () => noApproval.operator.revoke({ email: subject.email }),
@@ -420,7 +497,7 @@ test.group('admission decisions', (group) => {
       },
     })
     const error = await admission
-      .approve({ actorId: actor.id, userId: subject.id })
+      .approve({ credential: 'trusted', actorId: actor.id, userId: subject.id })
       .catch((caught) => caught)
     assert.instanceOf(error, E_ADMISSION_POST_COMMIT)
     assert.equal(await status(subject), 'approved')
@@ -437,8 +514,8 @@ test.group('admission decisions', (group) => {
     ] as const) {
       const subject = await insertUser(kit, { email: `${left}-${right}@example.test` })
       const results = await Promise.allSettled([
-        admission[left]({ actorId: first.id, userId: subject.id }),
-        admission[right]({ actorId: second.id, userId: subject.id }),
+        admission[left]({ credential: 'trusted', actorId: first.id, userId: subject.id }),
+        admission[right]({ credential: 'trusted', actorId: second.id, userId: subject.id }),
       ])
       const won = results.filter((result) => result.status === 'fulfilled')
       for (const result of results)
@@ -464,8 +541,8 @@ test.group('admission decisions', (group) => {
       const second = await owner('second@example.test')
       const { admission } = await makeAdmission(kit, approvalOnly)
       const results = await Promise.allSettled([
-        admission.revoke({ actorId: first.id, userId: second.id }),
-        admission.revoke({ actorId: second.id, userId: first.id }),
+        admission.revoke({ credential: 'trusted', actorId: first.id, userId: second.id }),
+        admission.revoke({ credential: 'trusted', actorId: second.id, userId: first.id }),
       ])
       assert.lengthOf(
         results.filter((result) => result.status === 'fulfilled'),
@@ -508,7 +585,7 @@ test.group('admission decisions', (group) => {
       let firstOperation: Promise<unknown> | undefined
       let secondOperation: Promise<unknown> | undefined
       const firstTracked = startWithBackendId(kit, () =>
-        admission.revoke({ actorId: first.id, userId: second.id })
+        admission.revoke({ credential: 'trusted', actorId: first.id, userId: second.id })
       )
       firstOperation = firstTracked.operation
       try {
@@ -524,7 +601,7 @@ test.group('admission decisions', (group) => {
         }
 
         const secondTracked = startWithBackendId(kit, () =>
-          admission.revoke({ actorId: second.id, userId: first.id })
+          admission.revoke({ credential: 'trusted', actorId: second.id, userId: first.id })
         )
         secondOperation = secondTracked.operation
         const secondBackendId = await secondTracked.backendId
@@ -593,7 +670,7 @@ test.group('admission decisions', (group) => {
       password: 'oldPassword123',
       verified: false,
     })
-    await admission.reject({ actorId: actor.id, userId: person.id })
+    await admission.reject({ credential: 'trusted', actorId: actor.id, userId: person.id })
 
     await account.emailVerification.send({ userId: person.id })
     await account.emailVerification.complete({ token: lastToken(), password: 'oldPassword123' })
@@ -623,7 +700,7 @@ test.group('admission decisions', (group) => {
     })
     if (created.status !== 'new' || !('userId' in created)) throw new Error('Expected new account')
     const social = created.userId
-    await admission.reject({ actorId: actor.id, userId: social })
+    await admission.reject({ credential: 'trusted', actorId: actor.id, userId: social })
     const again = await account.socialAuthentication.begin({
       provider: 'google',
       intent: 'login',

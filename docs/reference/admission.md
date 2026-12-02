@@ -24,25 +24,28 @@ All import paths below are relative to `@kevinjohn/adonisjs-account-admission`.
 
 Use the caller's transaction for reads when they must see uncommitted changes. The lookup helpers
 do not authenticate a request. Application decision and list callbacks receive `context.trx` and
-must return exactly `true` to permit the action. Decision policies receive the requested user ID
-before the subject is loaded. Supply the optional `current` callback to revalidate the actor's
-credential in the operation's transaction. Use that transaction for reads from each callback.
-Avoid nested Account Kit operations that open another transaction.
+must return exactly `true` to permit the action. Admission locks the supplied account IDs and checks actor eligibility and direct self-decisions
+before calling the decision policy with the original requested ID. It then loads the subject and
+rejects canonical self-decisions before writing.
+It reports a missing subject only to an authorized actor. Pass `credential: 'live'` and `current`
+to revalidate the actor's credential in the operation's transaction. Use that transaction for
+reads from each callback. Avoid nested Account Kit operations that open another transaction.
 
 ## Handle failures
 
 Match package exceptions using `errors` from the root or named imports from `/errors`. The host
 owns HTTP response rendering and what admission information it exposes to each caller.
 
-| Exception                        | Status | Meaning and recovery                                                                                   |
-| -------------------------------- | -----: | ------------------------------------------------------------------------------------------------------ |
-| `E_ADMISSION_REQUIRED`           |    403 | An admission rule failed. The exception carries the decision for the current account.                  |
-| `E_ADMISSION_FORBIDDEN`          |    403 | The application actor could not list or decide.                                                        |
-| `E_ADMISSION_USER_NOT_FOUND`     |    404 | The requested subject account does not exist.                                                          |
-| `E_ADMISSION_UNKNOWN_ACTOR`      |    422 | The deciding or listing actor does not exist.                                                          |
-| `E_ADMISSION_INVALID_LIST_QUERY` |    422 | A listing status filter, page limit or cursor is invalid.                                              |
-| `E_ADMISSION_CONFLICT`           |    409 | See `reason` for invalid transition, existing evidence, or changed bootstrap approval.                 |
-| `E_ADMISSION_POST_COMMIT`        |    500 | The record changed before an observer or other follow-up failed. Inspect stored state before retrying. |
+| Exception                         | Status | Meaning and recovery                                                                                                                                     |
+| --------------------------------- | -----: | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `E_ADMISSION_REQUIRED`            |    403 | An admission rule failed. The exception carries the decision for the current account.                                                                    |
+| `E_ADMISSION_FORBIDDEN`           |    403 | The application actor could not list or decide.                                                                                                          |
+| `E_ADMISSION_USER_NOT_FOUND`      |    404 | The requested subject account does not exist.                                                                                                            |
+| `E_ADMISSION_UNKNOWN_ACTOR`       |    422 | The deciding or listing actor does not exist.                                                                                                            |
+| `E_ADMISSION_INVALID_LIST_QUERY`  |    422 | A listing status filter, page limit or cursor is invalid.                                                                                                |
+| `E_ADMISSION_INVITATION_DISABLED` |    500 | The operator attempted to record invitation evidence when it is disabled. See [trusted shell operations](../guide/approval-operations.md#trusted-shell). |
+| `E_ADMISSION_CONFLICT`            |    409 | See `reason` for invalid transition, existing evidence, or changed bootstrap approval.                                                                   |
+| `E_ADMISSION_POST_COMMIT`         |    500 | The record changed before an observer or other follow-up failed. Inspect stored state before retrying.                                                   |
 
 Account Kit can separately reject a wrong credential or an inactive account. `onEvent` receives
 an operation ID and record identifiers after commit. Use it for follow-up work such as

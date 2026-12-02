@@ -55,26 +55,33 @@ export interface AdmissionAuthorizeCallbacks {
 }
 
 /**
- * The host-derived actor and an optional verifier for their current credential.
+ * The host-derived actor and how the host verifies their credential.
  *
  * @example
  * ```ts
  * const actor: AdmissionActorInput = {
  *   actorId: authenticatedUser.id,
+ *   credential: 'live',
  *   current: ({ trx }) => credentialStore.verifyAndLock(authenticatedCredential, trx),
  * }
  * await admission.list(actor)
  * ```
  */
-export interface AdmissionActorInput {
-  actorId: UserId
-  /**
-   * Return the live credential's user ID, or null if invalid. Use the supplied transaction for
-   * reads and hold the credential lock until commit when there is a separate credential row.
-   * The operation may retry this callback.
-   */
-  current?: (context: { actorId: UserId; trx: Trx }) => Promise<UserId | null>
-}
+export type AdmissionActorInput = { actorId: UserId } & (
+  | {
+      credential: 'live'
+      /**
+       * Return the live credential's user ID, or null if invalid. Use the supplied transaction
+       * and hold any separate credential lock until commit. The operation may retry this callback.
+       */
+      current: (context: { actorId: UserId; trx: Trx }) => Promise<UserId | null>
+    }
+  | {
+      /** The server-side caller guarantees credential validity for the operation. */
+      credential: 'trusted'
+      current?: never
+    }
+)
 
 /** Restricts admission to confirmed addresses on these domains. */
 export interface AdmissionDomainConfig {

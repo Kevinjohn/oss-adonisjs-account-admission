@@ -85,7 +85,9 @@ Gate routes with `middleware.admission()` (or `middleware.admission({ active: fa
 confirmed-address check while keeping admission rules). Read status on an ungated route with
 `admission.current(input)` from `@kevinjohn/adonisjs-account-admission/services/main`.
 
-Approval routes can pass a live credential verifier as `current` when listing or deciding.
+Approval routes pass `credential: 'live'` and a verifier as `current` when listing or deciding.
+Trusted server callers who guarantee the credential throughout the operation pass
+`credential: 'trusted'`.
 Decision policies receive the requested user ID after actor eligibility and direct self-decision
 checks. Admission then loads the subject and rejects canonical self-decisions before writing.
 See the [approval route examples and policy migration](docs/guide/approval-operations.md#application-routes).
@@ -98,8 +100,8 @@ See the [approval route examples and policy migration](docs/guide/approval-opera
   `--cancel` removes the waiting approval and leaves the invitation usable.
   `admission:grant-invitation` requires `invitation` in `config/admission.ts` (`{ required: true }`
   to gate admission on evidence, or `{ required: false }` to record optional evidence alongside
-  another required rule). When `invitation` is omitted, the command exits non-zero and directs
-  operators to `admission:approve` for waiting accounts.
+  another required rule). When `invitation` is omitted, the command exits non-zero with
+  `E_ADMISSION_INVITATION_DISABLED` and directs operators to `admission:approve`.
 - **Exceptions**: `E_ADMISSION_REQUIRED` (403, unmet rules), `E_ADMISSION_FORBIDDEN` (403, denied
   decision/list), `E_ADMISSION_USER_NOT_FOUND` (404, missing subject), `E_ADMISSION_UNKNOWN_ACTOR`
   (422, missing actor), `E_ADMISSION_INVALID_LIST_QUERY` (422, invalid status, limit or cursor),
