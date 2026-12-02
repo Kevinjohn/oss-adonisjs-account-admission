@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add `defineCommands({ exclude })` to omit selected Admission commands in `adonisrc.ts`.
+
 ## 0.8.0 - 2026-12-02
 
 - Require Account Kit `0.16.0` exactly. Upgrade the packages together.

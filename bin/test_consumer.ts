@@ -91,7 +91,23 @@ try {
   const probe = `
     import assert from 'node:assert/strict'
     import { access } from 'node:fs/promises'
+    import { registerHooks } from 'node:module'
     import { join } from 'node:path'
+
+    const commandsUrl = import.meta.resolve('@kevinjohn/adonisjs-account-admission/commands')
+    const loaded = new Set()
+    const hook = registerHooks({
+      load(url, context, next) {
+        loaded.add(url)
+        return next(url, context)
+      },
+    })
+    const { defineCommands } = await import('@kevinjohn/adonisjs-account-admission/define_commands')
+    const factory = defineCommands({ exclude: ['admission:revoke'] })
+    assert.equal(loaded.has(commandsUrl), false)
+    const loader = await factory()
+    assert.equal(loaded.has(commandsUrl), true)
+    hook.deregister()
 
     const root = await import('@kevinjohn/adonisjs-account-admission')
     const types = await import('@kevinjohn/adonisjs-account-admission/types')
@@ -129,6 +145,16 @@ try {
       metadata.map((entry) => entry.commandName).sort(),
       ['admission:approve', 'admission:bootstrap', 'admission:grant-invitation', 'admission:revoke']
     )
+
+    assert.deepEqual(
+      (await loader.getMetaData()).map((entry) => entry.commandName).sort(),
+      ['admission:approve', 'admission:bootstrap', 'admission:grant-invitation']
+    )
+    for (const entry of metadata) {
+      const expected =
+        entry.commandName === 'admission:revoke' ? null : await commands.getCommand(entry)
+      assert.equal(await loader.getCommand(entry), expected)
+    }
 
     await assert.rejects(
       import('@kevinjohn/adonisjs-account-admission/src/domain'),
