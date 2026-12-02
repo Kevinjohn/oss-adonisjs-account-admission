@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.8.0 - 2026-12-02
+
 - Require Account Kit `0.16.0` exactly. Upgrade the packages together.
 - Document and test revalidating a live Account Kit credential in Admission's own queue or
   decision transaction, including on single-connection SQLite.
