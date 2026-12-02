@@ -46,6 +46,18 @@ import type {
   AdmissionRecord,
 } from './types.ts'
 
+const serviceByProxy = new WeakMap<AccountAdmission, AccountAdmission>()
+
+/** Retain the original instance for private dependency access from a proxied service method. */
+export function createAdmissionProxy(
+  service: AccountAdmission,
+  handler: ProxyHandler<AccountAdmission>
+): AccountAdmission {
+  const proxy = new Proxy(service, handler)
+  serviceByProxy.set(proxy, service)
+  return proxy
+}
+
 /**
  * Admission: whether a verified account may use the application. Resolve it with
  * `app.container.make(AccountAdmission)`. The decision is read from the database on every call.
@@ -66,19 +78,23 @@ export class AccountAdmission {
     this.#deps = deps
   }
 
+  static #dependencies(service: AccountAdmission): AdmissionDependencies {
+    return (serviceByProxy.get(service) ?? service).#deps
+  }
+
   /** The connected Account Kit service. */
   get kit(): AccountKit {
-    return this.#deps.kit
+    return AccountAdmission.#dependencies(this).kit
   }
 
   /** The configured guard, when middleware can use it as a default. */
   get guard(): AdmissionGuard | undefined {
-    return this.#deps.config.guard
+    return AccountAdmission.#dependencies(this).config.guard
   }
 
   /** Record an inviter's approval inside Account Kit's acceptance transaction. */
   [recordInviterApproval](user: AccountUser, trx: Trx, inviterId: UserId): Promise<void> {
-    return approveFromInvitation(this.#deps, trx, user, inviterId)
+    return approveFromInvitation(AccountAdmission.#dependencies(this), trx, user, inviterId)
   }
 
   /**
@@ -90,7 +106,11 @@ export class AccountAdmission {
    * ```
    */
   async decide(user: AccountUser, trx: Trx): Promise<AdmissionDecision> {
-    return evaluateAdmission(this.#deps.config, user, await readAdmissionRow(trx, user.id))
+    return evaluateAdmission(
+      AccountAdmission.#dependencies(this).config,
+      user,
+      await readAdmissionRow(trx, user.id)
+    )
   }
 
   /**
@@ -148,8 +168,11 @@ export class AccountAdmission {
   async isAdmitted(userId: UserId, trx?: Trx): Promise<boolean> {
     const user = await this.kit.users.findById(userId, trx)
     if (!user) return false
-    const row = await readAdmissionRow(trx ?? this.#deps.db.connection(), user.id)
-    return evaluateAdmission(this.#deps.config, user, row).admitted
+    const row = await readAdmissionRow(
+      trx ?? AccountAdmission.#dependencies(this).db.connection(),
+      user.id
+    )
+    return evaluateAdmission(AccountAdmission.#dependencies(this).config, user, row).admitted
   }
 
   /**
@@ -165,7 +188,10 @@ export class AccountAdmission {
   async record(userId: UserId, trx?: Trx): Promise<AdmissionRecord | null> {
     const user = await this.kit.users.findById(userId, trx)
     if (!user) return null
-    const row = await readAdmissionRow(trx ?? this.#deps.db.connection(), user.id)
+    const row = await readAdmissionRow(
+      trx ?? AccountAdmission.#dependencies(this).db.connection(),
+      user.id
+    )
     return row ? toAdmissionRecord(row, user.email) : null
   }
 
@@ -179,7 +205,7 @@ export class AccountAdmission {
    * ```
    */
   eligibleDomain(email: string): boolean {
-    const rule = this.#deps.config.domain
+    const rule = AccountAdmission.#dependencies(this).config.domain
     if (!rule) return true
     if (typeof email !== 'string') return false
     const domain = extractEmailDomain(normalizeEmail(email))
@@ -198,10 +224,10 @@ export class AccountAdmission {
    * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
    */
   async request(input: CurrentAccountInput): Promise<AdmissionRecord> {
-    requireApproval(this.#deps.config)
+    requireApproval(AccountAdmission.#dependencies(this).config)
     const operationId = randomUUID()
     const { record } = await withAdmissionEvent<{ record: AdmissionRecord; first: boolean }>(
-      this.#deps.config,
+      AccountAdmission.#dependencies(this).config,
       (capture) =>
         this.kit.authentication.withCurrent(input, async ({ account, trx }) => {
           if (!account.active) throw new E_ACCOUNT_KIT_UNVERIFIED_EMAIL()
@@ -240,7 +266,7 @@ export class AccountAdmission {
    * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
    */
   approve(input: AdmissionActorInput & { userId: UserId }): Promise<AdmissionRecord> {
-    return decideAdmission(this.#deps, input, 'approve')
+    return decideAdmission(AccountAdmission.#dependencies(this), input, 'approve')
   }
 
   /**
@@ -254,7 +280,7 @@ export class AccountAdmission {
    * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
    */
   reject(input: AdmissionActorInput & { userId: UserId }): Promise<AdmissionRecord> {
-    return decideAdmission(this.#deps, input, 'reject')
+    return decideAdmission(AccountAdmission.#dependencies(this), input, 'reject')
   }
 
   /**
@@ -269,7 +295,7 @@ export class AccountAdmission {
    * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
    */
   revoke(input: AdmissionActorInput & { userId: UserId }): Promise<AdmissionRecord> {
-    return decideAdmission(this.#deps, input, 'revoke')
+    return decideAdmission(AccountAdmission.#dependencies(this), input, 'revoke')
   }
 
   /**
@@ -290,7 +316,7 @@ export class AccountAdmission {
       limit?: number
     }
   ): Promise<AdmissionPage> {
-    return paginateAdmissions(this.#deps, input)
+    return paginateAdmissions(AccountAdmission.#dependencies(this), input)
   }
 
   /**
@@ -309,7 +335,7 @@ export class AccountAdmission {
        * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
        */
       approve: (input: { email: string }): Promise<AdmissionRecord> =>
-        applyOperatorDecision(this.#deps, input, 'approve'),
+        applyOperatorDecision(AccountAdmission.#dependencies(this), input, 'approve'),
       /**
        * Revoke admission from the operator console.
        *
@@ -320,7 +346,7 @@ export class AccountAdmission {
        * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
        */
       revoke: (input: { email: string }): Promise<AdmissionRecord> =>
-        applyOperatorDecision(this.#deps, input, 'revoke'),
+        applyOperatorDecision(AccountAdmission.#dependencies(this), input, 'revoke'),
       /**
        * Record operator-provided invitation evidence.
        *
@@ -332,7 +358,7 @@ export class AccountAdmission {
        * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
        */
       grantInvitation: (input: { email: string; role?: string }): Promise<AdmissionRecord> =>
-        grantOperatorInvitation(this.#deps, input),
+        grantOperatorInvitation(AccountAdmission.#dependencies(this), input),
       /**
        * Issues an operator invitation and an approval waiting for the account it creates; that
        * account lands admitted once its invitation evidence is recorded.
@@ -345,9 +371,10 @@ export class AccountAdmission {
        * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
        */
       bootstrap: (input: { email: string; role: string }): Promise<OperatorInviteResult> =>
-        bootstrapOperatorInvitation(this.#deps, input),
+        bootstrapOperatorInvitation(AccountAdmission.#dependencies(this), input),
       /**
        * Deletes the waiting approval for `email`; returns whether there was one.
+       * The Account Kit invitation remains usable.
        *
        * @example
        * ```ts
@@ -355,7 +382,7 @@ export class AccountAdmission {
        * ```
        */
       cancelBootstrap: (input: { email: string }): Promise<boolean> =>
-        cancelBootstrap(this.#deps, input.email),
+        cancelBootstrap(AccountAdmission.#dependencies(this), input.email),
     }
   }
 }

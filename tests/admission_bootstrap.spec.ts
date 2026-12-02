@@ -188,6 +188,52 @@ test.group('admission bootstrap', (group) => {
     }
   })
 
+  test('cancellation requires enabled approval even when a waiting approval exists', async ({
+    assert,
+  }) => {
+    const email = 'carol.danvers@example.test'
+    const { admission: enabled } = await setup()
+    const issued = await enabled.operator.bootstrap({ email, role: 'owner' })
+    const { admission } = await makeAdmission(kit, { domains: { allowed: ['example.test'] } })
+
+    await assert.rejects(
+      () => admission.operator.cancelBootstrap({ email }),
+      InvalidArgumentsException,
+      /Admission approval is disabled/
+    )
+    const pending = await waiting().first()
+    assert.equal(pending?.invitation_id, issued.invitation.id)
+  })
+
+  test('cancellation during issue preserves the committed follow-up fault on the conflict', async ({
+    assert,
+  }) => {
+    const email = 'barbara.gordon@example.test'
+    const observer = new Error('private observer failure')
+    let cancelled = false
+    const { admission } = await makeAdmission(kit, allRequirements, {
+      onLifecycleNotification: async (event) => {
+        if (event.type !== 'invitation.sent') return
+        cancelled = await admission.operator.cancelBootstrap({ email })
+        throw observer
+      },
+    })
+
+    const error = await admission.operator
+      .bootstrap({ email, role: 'owner' })
+      .catch((caught: unknown) => caught)
+    assert.instanceOf(error, E_ADMISSION_CONFLICT)
+    const conflict = error as InstanceType<typeof E_ADMISSION_CONFLICT>
+    assert.equal(conflict.reason, 'bootstrap_approval_changed')
+    assert.deepEqual(conflict.cause, {
+      name: 'PostCommitException',
+      message: 'Invitation committed but follow-ups failed',
+    })
+    assert.isTrue(cancelled)
+    assert.lengthOf(await waiting(), 0)
+    assert.lengthOf(await kit.db.from('account_invitations').where('email', email), 1)
+  })
+
   test('a bootstrap whose approval vanished while inviting prints no link', async ({ assert }) => {
     const { admission } = await makeAdmission(kit, allRequirements, {
       onInvitationAccepted: withInvitationEvidence(),

@@ -12,7 +12,7 @@ function fail(message: string): never {
   throw new InvalidArgumentsException(`admission: ${message}`)
 }
 
-/** Validate the rules and resolve the optional guard once with the booted application. */
+/** Validate the rules and resolve the optional guard with the application. */
 export async function resolveAdmissionConfig(
   config: AdmissionConfig,
   app: ApplicationService
@@ -87,7 +87,7 @@ export async function resolveAdmissionConfig(
 }
 
 /**
- * Define static or application-aware rules for admission. The provider resolves them lazily.
+ * Define static or application-aware rules for admission. The provider resolves them at boot.
  *
  * @example Allow confirmed addresses on `example.com` in `config/admission.ts`.
  * ```ts

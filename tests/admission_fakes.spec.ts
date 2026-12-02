@@ -1,6 +1,7 @@
 import { RuntimeException } from '@adonisjs/core/exceptions'
 import type { HttpContext } from '@adonisjs/core/http'
 import { defineConfig as defineKitConfig } from '@kevinjohn/adonisjs-account-kit'
+import type { UserId } from '@kevinjohn/adonisjs-account-kit/types'
 import { test } from '@japa/runner'
 import { defineConfig } from '../src/config.ts'
 import { E_ADMISSION_REQUIRED } from '../src/errors.ts'
@@ -12,10 +13,9 @@ import { useAdmissionApp } from './helpers/admission_schema.ts'
 import { bootTestApp } from './helpers/app.ts'
 import { insertUser, makeConfig, makeUsersAdapter } from './helpers/fakes.ts'
 
-function configureDomainApp(
-  fixture: Awaited<ReturnType<typeof bootTestApp>>,
-  guard?: AdmissionGuard
-) {
+const domains = { allowed: ['example.test'] }
+
+function configureAccountKit(fixture: Awaited<ReturnType<typeof bootTestApp>>) {
   fixture.app.config.set(
     'account_kit',
     defineKitConfig(
@@ -25,28 +25,25 @@ function configureDomainApp(
       })
     )
   )
-  fixture.app.config.set(
-    'admission',
-    defineConfig({
-      domains: { allowed: ['example.test'] },
-      ...(guard ? { guard: () => guard } : {}),
-    })
-  )
 }
 
 test.group('admission test fakes', (group) => {
-  const kit = useAdmissionApp(group, { admissionProvider: true })
+  let currentUserId: UserId
+  const guard: AdmissionGuard = {
+    name: 'web',
+    strategy: 'session',
+    current: async () => ({ userId: currentUserId, revision: null }),
+  }
+  const kit = useAdmissionApp(group, {
+    admission: { config: defineConfig({ domains, guard: () => guard }) },
+  })
+  group.setup(() => configureAccountKit(kit))
 
   test('applies scoped overrides across container bindings and middleware while delegating other members', async ({
     assert,
   }) => {
     const person = await insertUser(kit, { email: 'sam@example.test' })
-    const guard: AdmissionGuard = {
-      name: 'web',
-      strategy: 'session',
-      current: async () => ({ userId: person.id, revision: null }),
-    }
-    configureDomainApp(kit, guard)
+    currentUserId = person.id
 
     const containerService = await kit.app.container.make('admission')
     const byClass = await kit.app.container.make(AccountAdmission)
@@ -74,7 +71,6 @@ test.group('admission test fakes', (group) => {
       assert.isFalse(await containerService.isAdmitted(person.id))
       assert.isFalse(await byClass.isAdmitted(person.id))
 
-      // Unoverridden methods and getters continue to work through private #deps on the real service.
       assert.isTrue(containerService.eligibleDomain('sam@example.test'))
       assert.isFalse(containerService.eligibleDomain('sam@other.test'))
       assert.strictEqual(containerService.guard, guard)
@@ -92,11 +88,65 @@ test.group('admission test fakes', (group) => {
     assert.equal(await middleware.handle(context, async () => 'allowed'), 'allowed')
   })
 
+  test('current and require use the installed decide override on the same transaction', async ({
+    assert,
+  }) => {
+    const person = await insertUser(kit, { email: 'diana.prince@example.test' })
+    const admission = await kit.app.container.make('admission')
+    const credential = { userId: person.id, revision: null }
+    const decision: AdmissionDecision = {
+      admitted: false,
+      requirements: { domain: { met: false, reason: 'not_allowed' } },
+    }
+
+    let calls = 0
+    {
+      using fake = await fakeAdmission(kit.app, {
+        async decide(user, trx) {
+          assert.strictEqual(this, admission)
+          assert.equal(user.id, person.id)
+          assert.isFalse(trx.isCompleted)
+          calls++
+          return decision
+        },
+      })
+      assert.isFunction(fake.restore)
+      const current = await admission.current(credential)
+      assert.strictEqual(current.decision, decision)
+      await assert.rejects(() => admission.require(credential), E_ADMISSION_REQUIRED)
+      assert.equal(calls, 2)
+    }
+    const restored = await admission.require(credential)
+    assert.isTrue(restored.decision.admitted)
+  })
+
+  test('require uses the installed current override', async ({ assert }) => {
+    const person = await insertUser(kit, { email: 'kara.danvers@example.test' })
+    const admission = await kit.app.container.make(AccountAdmission)
+    const credential = { userId: person.id, revision: null }
+    const current = await admission.current(credential)
+    const overridden = { ...current, account: { ...current.account, active: false } }
+    using fake = await fakeAdmission(kit.app, { current: async () => overridden })
+    assert.isFunction(fake.restore)
+    assert.strictEqual(await admission.require(credential, { active: false }), overridden)
+  })
+
+  test('an explicit undefined override falls through to the configured member', async ({
+    assert,
+  }) => {
+    const person = await insertUser(kit, { email: 'john.stewart@example.test' })
+    const admission = await kit.app.container.make('admission')
+    using fake = await fakeAdmission(kit.app, { current: undefined })
+    assert.isFunction(fake.restore)
+    assert.isFunction(admission.current)
+    const current = await admission.current({ userId: person.id, revision: null })
+    assert.isTrue(current.decision.admitted)
+  })
+
   test('restores when a scoped block throws and supports idempotent early restore', async ({
     assert,
   }) => {
     const person = await insertUser(kit, { email: 'sam@example.test' })
-    configureDomainApp(kit)
     const admission = await kit.app.container.make('admission')
 
     await assert.rejects(async () => {
@@ -135,7 +185,6 @@ test.group('admission test fakes', (group) => {
     assert,
   }) => {
     const person = await insertUser(kit, { email: 'sam@example.test' })
-    configureDomainApp(kit)
     const admission = await kit.app.container.make('admission')
 
     const overrides: { isAdmitted?: () => Promise<boolean> } = {
@@ -155,7 +204,7 @@ test.group('admission test fakes', (group) => {
   })
 
   test('rejects when the admission provider is not registered', async ({ assert }) => {
-    const fixture = await bootTestApp({ admissionProvider: false })
+    const fixture = await bootTestApp()
     try {
       await assert.rejects(
         () => fakeAdmission(fixture.app, { isAdmitted: async () => false }),
@@ -168,11 +217,12 @@ test.group('admission test fakes', (group) => {
   })
 
   test('isolates active fakes across separate applications', async ({ assert }) => {
-    const appA = await bootTestApp({ admissionProvider: true })
-    const appB = await bootTestApp({ admissionProvider: true })
+    const options = { admission: { config: defineConfig({ domains }) } }
+    const appA = await bootTestApp(options)
+    const appB = await bootTestApp(options)
     try {
-      configureDomainApp(appA)
-      configureDomainApp(appB)
+      configureAccountKit(appA)
+      configureAccountKit(appB)
 
       const admissionA = await appA.app.container.make(AccountAdmission)
       const admissionB = await appB.app.container.make(AccountAdmission)

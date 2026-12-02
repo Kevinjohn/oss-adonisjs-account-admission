@@ -73,7 +73,7 @@ configured requirement by itself.
 | `admission:revoke <email>`                           | Revoke an existing approval.                                                                |
 | `admission:grant-invitation <email> [--role <role>]` | Record invitation evidence for an account without it. The optional role is historical data. |
 | `admission:bootstrap <email> [--role <role>]`        | Issue an invitation link and its waiting approval together. The role defaults to `owner`.   |
-| `admission:bootstrap <email> --cancel`               | Remove the waiting approval for that address. The invitation itself remains.                |
+| `admission:bootstrap <email> --cancel`               | Requires enabled approval. Removes the waiting approval and leaves the invitation usable.   |
 
 Run these commands from a trusted shell. They use the operator service and do not use the
 application's approval-authorisation callbacks. Approve, revoke and bootstrap require approval to

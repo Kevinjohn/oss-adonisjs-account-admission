@@ -13,21 +13,16 @@ declare module '@adonisjs/core/types' {
   }
 }
 
-/** Registers the lazy admission singleton and its class binding. */
+/** Registers the lazy admission singleton and validates its configuration during boot. */
 export default class AdmissionProvider {
+  #configuration?: Promise<ResolvedAdmissionConfig>
+
   constructor(protected app: ApplicationService) {}
 
   register(): void {
     this.app.container.singleton(AdmissionFakes, () => new AdmissionFakes())
     this.app.container.singleton(AccountAdmission, async (resolver) => {
-      const config = await configProvider.resolve<ResolvedAdmissionConfig>(
-        this.app,
-        this.app.config.get<ReturnType<typeof defineConfig> | undefined>('admission')
-      )
-      if (!config)
-        throw new RuntimeException(
-          'config/admission.ts must export the result of defineConfig(...)'
-        )
+      const config = await this.#resolveConfiguration()
       // Account Kit's container binding is already proxy-wrapped for scoped test fakes,
       // so an active Account Kit fake reaches this service automatically.
       const kit = await resolver.make(AccountKit)
@@ -36,5 +31,24 @@ export default class AdmissionProvider {
       return fakes.wrap(new AccountAdmission({ kit, db, config }))
     })
     this.app.container.alias('admission', AccountAdmission)
+  }
+
+  async boot(): Promise<void> {
+    await this.#resolveConfiguration()
+  }
+
+  #resolveConfiguration(): Promise<ResolvedAdmissionConfig> {
+    return (this.#configuration ??= configProvider
+      .resolve<ResolvedAdmissionConfig>(
+        this.app,
+        this.app.config.get<ReturnType<typeof defineConfig> | undefined>('admission')
+      )
+      .then((config) => {
+        if (!config)
+          throw new RuntimeException(
+            'config/admission.ts must export the result of defineConfig(...)'
+          )
+        return config
+      }))
   }
 }

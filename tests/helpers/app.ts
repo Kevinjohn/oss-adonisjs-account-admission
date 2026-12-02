@@ -22,7 +22,7 @@ export interface TestApp {
 }
 
 export interface BootOptions {
-  admissionProvider?: boolean
+  admission?: { config?: unknown }
 }
 
 export async function bootTestApp(options: BootOptions = {}): Promise<TestApp> {
@@ -53,12 +53,11 @@ export async function bootTestApp(options: BootOptions = {}): Promise<TestApp> {
           () => import('@adonisjs/lucid/database_provider'),
           () => import('@adonisjs/limiter/limiter_provider'),
           () => import('@kevinjohn/adonisjs-account-kit/account_kit_provider'),
-          ...(options.admissionProvider
-            ? [() => import('../../providers/admission_provider.js')]
-            : []),
+          ...(options.admission ? [() => import('../../providers/admission_provider.js')] : []),
         ],
       },
       config: {
+        ...(options.admission?.config === undefined ? {} : { admission: options.admission.config }),
         database: defineDatabaseConfig({ connection: 'test', connections: { test: connection } }),
         limiter: defineLimiterConfig({ default: 'memory', stores: { memory: stores.memory({}) } }),
         // Tests hash many passwords; nothing checks hash strength.

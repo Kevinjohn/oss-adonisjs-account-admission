@@ -48,6 +48,11 @@ Account Kit can separately reject a wrong credential or an inactive account. `on
 an operation ID and record identifiers after commit. Use it for follow-up work such as
 notifications. An observer failure leaves the committed write in place.
 
+`E_ADMISSION_POST_COMMIT.cause` is a tagged object. Its `kind` is `transaction`, `observer`,
+or `transaction_and_observer`. The corresponding `transaction` and `observer` fields retain
+the underlying failure values. A `bootstrap_approval_changed` conflict carries the safe
+Account Kit operator fault in `cause` if a follow-up also failed after issuing the invitation.
+
 ## Replace a service member during a test
 
 ```ts
@@ -60,7 +65,8 @@ using fake = await fakeAdmission(app, {
 ```
 
 Register the Admission provider first. The default service import, class binding and alias
-share the active overrides. Replace the member the host calls. For example the middleware
-calls `require`, while an unoverridden method uses the original service for its internal calls.
+share the active overrides. Calls between service methods also use overrides, so overriding
+`current` affects `require`, and overriding `decide` affects `current` and `require`. An
+`undefined` override uses the configured service member.
 Read members within the scope. Only one fake can be active in an application. A `using` binding
 restores the real members at scope exit, or call `fake.restore()` to restore them earlier.
