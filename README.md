@@ -88,8 +88,8 @@ confirmed-address check while keeping admission rules). Read status on an ungate
 Approval routes pass `credential: 'live'` and a verifier as `current` when listing or deciding.
 Trusted server callers who guarantee the credential throughout the operation pass
 `credential: 'trusted'`.
-Decision policies receive the requested user ID after Admission rules out self-decisions using
-the adapter's canonical account IDs.
+Decision policies receive the requested user ID after actor eligibility and direct self-decision
+checks. Admission then loads the subject and rejects canonical self-decisions before writing.
 See the [approval route examples and policy migration](docs/guide/approval-operations.md#application-routes).
 
 ## Commands & errors
