@@ -29,7 +29,23 @@ before calling the decision policy with the original requested ID. It then loads
 rejects canonical self-decisions before writing.
 It reports a missing subject only to an authorized actor. Pass `credential: 'live'` and `current`
 to revalidate the actor's credential in the operation's transaction. Use that transaction for
-reads from each callback. Avoid nested Account Kit operations that open another transaction.
+reads from each callback.
+
+```ts
+const currentInput = await auth.use('web').current()
+await admission.approve({
+  actorId: currentInput.userId,
+  userId,
+  credential: 'live',
+  current: async ({ trx }) => {
+    const account = await kit.authentication.currentInTransaction(currentInput, trx)
+    return account.id
+  },
+})
+```
+
+See the [route credential guide](../guide/approval-operations.md#revalidate-a-route-credential)
+for a queue listing example and configured service imports.
 
 ## Handle failures
 
@@ -47,8 +63,9 @@ owns HTTP response rendering and what admission information it exposes to each c
 | `E_ADMISSION_CONFLICT`            |    409 | See `reason` for invalid transition, existing evidence, or changed bootstrap approval.                                                                   |
 | `E_ADMISSION_POST_COMMIT`         |    500 | The record changed before an observer or other follow-up failed. Inspect stored state before retrying.                                                   |
 
-Account Kit can separately reject a wrong credential or an inactive account. `onEvent` receives
-an operation ID and record identifiers after commit. Use it for follow-up work such as
+Admission propagates callback failures, including Kit's `E_ACCOUNT_KIT_INVALID_SESSION` when a
+credential needs fresh sign-in. Account Kit can also refuse an inactive account on routes that
+require one. `onEvent` receives an operation ID and record identifiers after commit. Use it for follow-up work such as
 notifications. An observer failure leaves the committed write in place.
 
 `E_ADMISSION_POST_COMMIT.cause` is a tagged object. Its `kind` is `transaction`, `observer`,

@@ -31,27 +31,36 @@ Use the supplied transaction for reads in both policy callbacks.
 
 ### Revalidate a route credential
 
-Pass `credential: 'live'` and `current` to check the credential again before a decision or queue read. The
-callback receives the operation's `trx` after Admission acquires its account locks. Return the
-live credential's user ID, or `null` if it is invalid. The operation refuses a mismatched user ID.
+Capture the current input from the trusted request guard before calling Admission. With Account
+Kit's session guard configured as `web`, use the same callback for a queue read or a decision.
 
 ```ts
+import admission from '@kevinjohn/adonisjs-account-admission/services/main'
+import type { AdmissionActorInput } from '@kevinjohn/adonisjs-account-admission/types'
+import kit from '@kevinjohn/adonisjs-account-kit/services/main'
+
+const currentInput = await auth.use('web').current()
 const actor = {
-  actorId: authenticatedUser.id,
+  actorId: currentInput.userId,
   credential: 'live',
-  current: ({ trx }) => credentialStore.verifyAndLock(authenticatedCredential, trx),
+  current: async ({ trx }) => {
+    const account = await kit.authentication.currentInTransaction(currentInput, trx)
+    return account.id
+  },
 } satisfies AdmissionActorInput
 
 await admission.list({ ...actor, status: 'pending' })
 await admission.approve({ ...actor, userId })
 ```
 
-Import `AdmissionActorInput` from `@kevinjohn/adonisjs-account-admission/types`. The host supplies
-`credentialStore.verifyAndLock` and the credential derived from its guard. The verifier must read
-live credential state through `trx` and lock a separate credential row when one exists. Keep
-verification safe to repeat, since the transaction may retry. Account Kit's
-`authentication.current` and `authentication.withCurrent` each open their own transaction.
-Use a verifier that accepts the supplied `trx`. Trusted server-side callers can pass
+Admission acquires its account locks before invoking `current`. Kit verifies the captured
+credential and holds its credential row lock, when present, through Admission's transaction.
+Any session activity refresh also belongs to this transaction. Keep the callback safe to repeat
+because the transaction may retry.
+
+Let `E_ACCOUNT_KIT_INVALID_SESSION` reach the application's sign-in recovery handler. Admission
+propagates callback failures and uses `E_ADMISSION_FORBIDDEN` for its own policy refusals or a
+callback that returns `null` or a different user ID. Trusted server-side callers can pass
 `{ actorId, credential: 'trusted' }` when they guarantee the credential stays valid throughout
 the operation. Admission still acquires its account locks and runs the authorization policy.
 

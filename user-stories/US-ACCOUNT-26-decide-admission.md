@@ -12,9 +12,11 @@ As an admitted approver, I want to approve another account so that it can meet t
 
 - Permitted from pending, rejected or revoked. Approval leaves domain and invitation requirements in force. Returns the updated record or raises a conflict for an invalid transition. Use the shared decision and observer contracts in [Reference](REFERENCE.md).
 
+- For a live Account Kit session, capture the guard input and verify it on the decision's transaction. A stale credential raises `E_ACCOUNT_KIT_INVALID_SESSION` before Admission evaluates the authorization policy.
+
 See [shared inputs, transitions and error boundaries](REFERENCE.md#approval-transitions-and-observers).
 
-**Coverage:** [Admission decision tests](../tests/admission_decisions.spec.ts)
+**Coverage:** [Admission decision tests](../tests/admission_decisions.spec.ts), [Live Account Kit credential tests](../tests/admission_current_credential.spec.ts)
 
 ## User flow
 
@@ -36,7 +38,8 @@ flowchart TD
   B -->|Approval disabled| N["Throw InvalidArgumentsException"]
   B --> C["Lock the supplied IDs in string order"]
   C --> D["verifyActorCredential checks live credentials or accepts trusted mode in the transaction"]
-  D -->|Invalid or mismatched| X["Throw E_ADMISSION_FORBIDDEN"]
+  D -->|Missing verification or mismatched ID| X["Throw E_ADMISSION_FORBIDDEN"]
+  D -->|Kit refuses the captured credential| K["Propagate E_ACCOUNT_KIT_INVALID_SESSION"]
   D --> E["Load actor and check admission and direct self-decision"]
   E -->|Unknown actor| U["Throw E_ADMISSION_UNKNOWN_ACTOR"]
   E -->|Not admitted or self-decision| X

@@ -22,6 +22,7 @@ export interface TestApp {
 }
 
 export interface BootOptions {
+  sqlitePoolMax?: number
   admission?: { config?: unknown }
 }
 
@@ -38,6 +39,7 @@ export async function bootTestApp(options: BootOptions = {}): Promise<TestApp> {
   const connection = testConnection(client, {
     migrationDirectory,
     sqliteFilename,
+    sqlitePoolMax: options.sqlitePoolMax,
     postgresSchema,
     onPostgresSchemaCreated() {
       postgresSchemaCreated = true

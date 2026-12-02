@@ -12,9 +12,11 @@ As an admitted approver, I want to page through admission records so that I can 
 
 - Omitted status includes all attached accounts with records. `pending` includes only requested, undecided accounts; other filters are approved, rejected and revoked. Limit defaults to 25 and accepts integers 1–100. Reuse the opaque `nextCursor`, or stop at `null`. Ordering is by creation time then row ID. The service skips batches whose accounts are all missing. An empty page ends pagination. Invalid filters or cursors refuse the request.
 
+- For a live Account Kit session, capture the guard input and verify it on the queue read's transaction. A stale credential raises `E_ACCOUNT_KIT_INVALID_SESSION` before Admission evaluates the authorization policy.
+
 See [shared inputs, transitions and error boundaries](REFERENCE.md#approval-transitions-and-observers).
 
-**Coverage:** [Admission listing tests](../tests/admission_listing.spec.ts)
+**Coverage:** [Admission listing tests](../tests/admission_listing.spec.ts), [Live Account Kit credential tests](../tests/admission_current_credential.spec.ts)
 
 ## User flow
 
@@ -37,7 +39,8 @@ flowchart TD
   A["AccountAdmission.list"] --> B["paginateAdmissions captures inputs, requires approval and validates options"]
   B -->|Disabled or invalid options| X["Reject before opening the transaction"]
   B --> C["Lock actor and run verifyActorCredential in the transaction"]
-  C -->|Invalid or mismatched| Y["Throw E_ADMISSION_FORBIDDEN"]
+  C -->|Missing verification or mismatched ID| Y["Throw E_ADMISSION_FORBIDDEN"]
+  C -->|Kit refuses the captured credential| K["Propagate E_ACCOUNT_KIT_INVALID_SESSION"]
   C --> D["Load actor and check admission and authorize.list"]
   D -->|Not admitted or denied| Y
   D -->|Unknown actor| U["Throw E_ADMISSION_UNKNOWN_ACTOR"]
