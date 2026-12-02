@@ -3,7 +3,7 @@
 As an application operator, I want to configure the package in my AdonisJS app so that I can enable admission rules.
 
 **Status:** Operator
-**Access:** Shell access in an AdonisJS 7 app using Account Kit 0.16.0.
+**Access:** Shell access in a Node 24, AdonisJS 7 app with Lucid, Account Kit 0.16.0 and Assembler.
 **Entry:** Run `node ace configure @kevinjohn/adonisjs-account-admission`, then `node ace migration:run`.
 **Documentation:** [Get started with Account Admission](../docs/guide/getting-started.md)
 **Source:** [`configure.ts`](../configure.ts), [`src/migration_setup.ts`](../src/migration_setup.ts), [`stubs/config/admission.stub`](../stubs/config/admission.stub), [`package.json`](../package.json)
@@ -17,7 +17,8 @@ As an application operator, I want to configure the package in my AdonisJS app s
 | `--users-table`         | Optional. Defaults to `users`. Supply a plain SQL identifier for a different table.                                                                            |
 | `--user-id-type`        | Optional. Defaults to `integer`. Accepted values are `integer`, `string` and `uuid`.                                                                           |
 
-- Configure plans the migration and inspects the host registry before writing. For ambiguous paths pass `--migration-directory`; interactive choice is available when the configured paths can be checked and no migration exists. Existing config and admission migration are preserved. Config, provider and commands are installed, with named middleware registration limited to conventional compatible kernels. Adjust an unsupported registry shape before retrying. After configure, review the generated rules and run the migration to apply the table.
+- Configure plans the migration and inspects the host registry before writing. For ambiguous paths pass `--migration-directory`. Interactive choice is available when the configured paths can be checked and no migration exists. Existing config and admission migration are preserved. Config, provider and commands are installed, with named middleware registration limited to conventional compatible kernels. Adjust an unsupported registry shape before retrying. After configure, review the generated rules and run the migration to apply the table.
+- On a rerun, configure preserves a literal full-loader registration. If it finds only a filtered loader, it appends the full loader. Review the registry after rerunning configure and remove the added entry to keep your [command exclusions](US-ACCOUNT-78-exclude-admission-commands.md).
 
 ## User flow
 
@@ -34,8 +35,13 @@ flowchart TD
 flowchart TD
   A["configure"] --> B["planAdmissionMigration and inspectRc"]
   B -->|Preflight refuses| C["Log error and set exit code 1 without writes"]
-  B -->|Accepted| D["Generate missing stubs and register provider and commands"]
-  D --> E["Register named middleware if canRegisterMiddleware permits"]
+  B -->|Accepted| D["Write missing stubs and register the provider"]
+  D --> E{"Literal full command import found by inspectRc?"}
+  E -->|No| F["Append the full command loader"]
+  E -->|Yes| G["Keep the existing command loader"]
+  F --> H["Register named middleware if canRegisterMiddleware permits"]
+  G --> H
+  H --> I["Log next steps for reviewing rules and running migration:run"]
 ```
 
 **Code references:** [`configure.ts`](../configure.ts), [`src/migration_setup.ts`](../src/migration_setup.ts), [`stubs/config/admission.stub`](../stubs/config/admission.stub), [`package.json`](../package.json)

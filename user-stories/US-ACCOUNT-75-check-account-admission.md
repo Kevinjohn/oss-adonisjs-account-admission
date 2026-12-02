@@ -11,14 +11,14 @@ As an application integrator, I want to evaluate admission for a selected accoun
 ## Acceptance criteria
 
 - The ID lookup returns `false` for a missing user. A user with no admission row can still satisfy domain-only rules.
-- With an account read under a caller-held lock, `decide` returns each enabled requirement and the combined decision in the supplied transaction.
+- With an account read under a caller-held lock, `decide` returns each required rule and the combined decision in the supplied transaction.
 - Pass the transaction from the host operation to see its uncommitted writes. Neither method validates a current request credential. See [US-ACCOUNT-56](US-ACCOUNT-56-read-current-admission-status.md) for that journey.
 
 ## User flow
 
 ```mermaid
 flowchart TD
-  A["Select an account in authorised application code"] --> B["Evaluate the enabled rules"]
+  A["Select an account in authorised application code"] --> B["Evaluate the required rules"]
   B -->|All met| C["Treat account as admitted"]
   B -->|Unmet or account missing| D["Handle unavailable admission"]
 ```
@@ -32,7 +32,7 @@ flowchart TD
   B -->|Found| C["readAdmissionRow uses supplied trx or database connection"]
   C --> D["evaluateAdmission returns admitted boolean to caller"]
   A -->|Locked user and supplied trx| E["AccountAdmission.decide calls readAdmissionRow"]
-  E --> F["evaluateAdmission returns the combined decision and each enabled requirement"]
+  E --> F["evaluateAdmission returns the combined decision and each required rule"]
 ```
 
 **Code references:** [Admission methods](../src/service.ts), [requirements](../src/domain.ts), [admission store](../src/store.ts)

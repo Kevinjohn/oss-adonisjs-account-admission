@@ -5,7 +5,7 @@ As an application developer, I want to replace a selected Admission service memb
 **Status:** Current for application tests
 **Access:** A host app with the Admission provider registered. One fake can be active per app.
 **Entry:** Import `fakeAdmission` from `@kevinjohn/adonisjs-account-admission/testing` and call `await fakeAdmission(app, overrides)`.
-**Documentation:** [Testing](../docs/reference/admission.md)
+**Documentation:** [Replace a service member during a test](../docs/reference/admission.md#replace-a-service-member-during-a-test)
 **Source:** [Testing export](../src/testing/main.ts), [provider](../providers/admission_provider.ts)
 
 ## Acceptance criteria
@@ -36,7 +36,7 @@ flowchart TD
   B -->|An active fake exists| X
   B -->|Available| C["Copy supplied overrides and return AdmissionFakeScope"]
   C --> D["Caller reads a member through the proxy from AdmissionFakes.wrap"]
-  D -->|Overridden own member| E["Return replacement"]
+  D -->|Defined override for own member| E["Return replacement"]
   D -->|Other member| F["Return original value or bind method to proxy"]
   E --> G["AdmissionFakeScope.restore or Symbol.dispose clears the active overrides"]
   F --> G

@@ -4,13 +4,13 @@ As an application operator, I want to revoke a selected account's approval from 
 
 **Status:** Operator
 **Access:** Trusted shell with approval enabled.
-**Entry:** Run `admission:revoke <email>`.
+**Entry:** With the [command registered in Ace](US-ACCOUNT-78-exclude-admission-commands.md), run `admission:revoke <email>`. Trusted server code can call `admission.operator.revoke({ email })`.
 **Documentation:** [Account Admission guide](../docs/guide/approval-operations.md)
 **Source:** [`commands/revoke.ts`](../commands/revoke.ts), [`src/operator.ts`](../src/operator.ts), [`src/decisions.ts`](../src/decisions.ts), [`src/events.ts`](../src/events.ts)
 
 ## Acceptance criteria
 
-- The account must exist and currently be approved. Output includes revoked, user ID and email. The saved actor is null and the event source is `operator`. The account and credentials stay in place.
+- The account must exist and currently be approved. Output includes revoked, user ID and email. The record has `actorKind: 'operator'` and `actorId: null`. The event source is `operator`. The account and credentials stay in place.
 
 See [shared inputs, transitions and error boundaries](REFERENCE.md#approval-transitions-and-observers).
 
@@ -27,10 +27,11 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-  A["RevokeAdmission.run"] --> B["applyOperatorDecision calls lockSubject"]
+  A["RevokeAdmission.run or admission.operator.revoke"] --> B["applyOperatorDecision calls lockSubject"]
   B --> C["applyTransition writes revoked with null actor"]
   C --> D["Commit and offer admission.revoked"]
-  D --> E["Print result"]
+  D --> R["Return updated record"]
+  R -->|Ace entry| E["Print result"]
   B -->|Refused| X["Reject before updating approval"]
   C -->|Invalid transition| Y["Throw E_ADMISSION_CONFLICT"]
   D -->|Observer or committed cleanup fails| Z["Surface committed failure; approval change remains"]

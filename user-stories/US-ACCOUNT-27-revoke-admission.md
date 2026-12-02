@@ -36,7 +36,8 @@ flowchart TD
   B -->|Approval disabled| N["Throw InvalidArgumentsException"]
   B --> C["Lock the supplied IDs in string order"]
   C --> D["verifyActorCredential checks live credentials or accepts trusted mode in the transaction"]
-  D -->|Invalid or mismatched| X["Throw E_ADMISSION_FORBIDDEN"]
+  D -->|Invalid mode, missing verifier or mismatched ID| X["Throw E_ADMISSION_FORBIDDEN"]
+  D -->|Kit refuses the captured credential| K["Propagate E_ACCOUNT_KIT_INVALID_SESSION"]
   D --> E["Load actor and check admission and direct self-decision"]
   E -->|Unknown actor| U["Throw E_ADMISSION_UNKNOWN_ACTOR"]
   E -->|Not admitted or self-decision| X

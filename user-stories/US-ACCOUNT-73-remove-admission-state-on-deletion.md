@@ -16,17 +16,19 @@ As an application integrator, I want to clear an account's Admission references 
 
 ```mermaid
 flowchart TD
-  A["Connect the cleanup hook"] --> B["Delete an account"]
+  A["Connect the cleanup hook"] --> B["Delete an account through Account Kit"]
   B --> C["Clear its record and approver references with the deletion"]
+  C -->|Cleanup fails| D["Account Kit rolls back the deletion"]
 ```
 
 ## Code flow
 
 ```mermaid
 flowchart TD
-  A["withAdmissionCleanup returns callback"] --> B["Delete matching user_id row"]
+  A["Account Kit runs the withAdmissionCleanup callback in its deletion transaction"] --> B["Delete matching user_id row"]
   B --> C["Clear matching approval_actor_id values"]
-  C --> D["Call next in the supplied trx"]
+  C --> D["Call next if supplied in the same trx"]
+  D -->|Success| R["Return to Account Kit to continue deletion"]
   D -->|Callback fails| X["Propagate error to Account Kit for rollback"]
 ```
 
