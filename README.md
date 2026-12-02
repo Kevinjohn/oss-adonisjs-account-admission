@@ -97,6 +97,19 @@ See the [approval route examples and policy migration](docs/guide/approval-opera
 
 ## Commands & errors
 
+To omit an Admission command, replace the `@kevinjohn/adonisjs-account-admission/commands`
+entry in the `commands` array of `adonisrc.ts` with `defineCommands({ exclude })`. Keep your other
+command entries in the array. Unknown and repeated names in `exclude` raise a configuration error.
+
+```ts
+import { defineCommands } from '@kevinjohn/adonisjs-account-admission/define_commands'
+import { defineConfig } from '@adonisjs/core/app'
+
+export default defineConfig({
+  commands: [defineCommands({ exclude: ['admission:revoke'] })],
+})
+```
+
 - **Ace commands**: `admission:approve <email>`, `admission:revoke <email>`,
   `admission:grant-invitation <email> [--role <role>]`, `admission:bootstrap <email> [--role <role>]`
   (role defaults to `owner`). Bootstrap and `--cancel` require approval to be enabled.

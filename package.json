@@ -28,6 +28,7 @@
     "./services/main": "./build/services/main.js",
     "./middleware/admission": "./build/src/middleware.js",
     "./testing": "./build/src/testing/main.js",
+    "./define_commands": "./build/src/define_commands.js",
     "./commands": {
       "types": "./build/src/types_commands.d.ts",
       "default": "./build/commands/main.js"
@@ -156,11 +157,17 @@
       "./services/main.ts",
       "./src/middleware.ts",
       "./src/testing/main.ts",
+      "./src/define_commands.ts",
       "./commands/approve.ts",
       "./commands/revoke.ts",
       "./commands/grant_invitation.ts",
       "./commands/bootstrap.ts"
     ],
+    "deps": {
+      "neverBundle": [
+        "../commands/main.js"
+      ]
+    },
     "outDir": "./build",
     "unbundle": true,
     "clean": true,

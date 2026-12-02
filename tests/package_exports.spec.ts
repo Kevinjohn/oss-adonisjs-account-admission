@@ -5,6 +5,7 @@ import { AccountKit, defineConfig as defineKitConfig } from '@kevinjohn/adonisjs
 import type { Trx, UserId } from '@kevinjohn/adonisjs-account-kit/types'
 import type * as Root from '@kevinjohn/adonisjs-account-admission'
 import type { AdmissionCommandName } from '@kevinjohn/adonisjs-account-admission/commands'
+import type * as DefineCommands from '@kevinjohn/adonisjs-account-admission/define_commands'
 import type * as Testing from '@kevinjohn/adonisjs-account-admission/testing'
 import type * as Types from '@kevinjohn/adonisjs-account-admission/types'
 import { bootTestApp } from './helpers/app.ts'
@@ -73,6 +74,10 @@ if (process.env.TEST_BUILT_EXPORTS === '1')
       current: NonNullable<Types.AdmissionActorInput['current']>
     }>().not.toMatchTypeOf<Types.AdmissionActorInput>()
     expectTypeOf<Types.AdmissionCommandName>().toEqualTypeOf<AdmissionCommandName>()
+    expectTypeOf<DefineCommands.AdmissionCommandName>().toEqualTypeOf<AdmissionCommandName>()
+    expectTypeOf<Parameters<typeof DefineCommands.defineCommands>[0]>().toEqualTypeOf<
+      { exclude?: readonly AdmissionCommandName[] } | undefined
+    >()
     expectTypeOf<Testing.AdmissionFake>().toEqualTypeOf<Types.AdmissionFake>()
     expectTypeOf<Testing.AdmissionOverrides>().toEqualTypeOf<Types.AdmissionOverrides>()
     expectTypeOf<Root.AccountAdmission['record']>().returns.toEqualTypeOf<
