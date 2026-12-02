@@ -32,6 +32,9 @@ waiting/status page while your product routes remain closed until every configur
   `approval.authorize`. Actors must be admitted and cannot approve themselves.
 - **First-class test fakes.** Override individual methods per test with `fakeAdmission(app, ...)`.
 
+Approval routes can [revalidate the request credential in the queue or decision transaction](docs/guide/approval-operations.md#revalidate-a-route-credential)
+using Account Kit.
+
 ## Install
 
 Requires Node.js 24+, AdonisJS 7 (`@adonisjs/core ^7.0.0`), Lucid 22 and Account Kit `0.15.0`

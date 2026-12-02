@@ -59,10 +59,14 @@ export interface AdmissionAuthorizeCallbacks {
  *
  * @example
  * ```ts
+ * const currentInput = await auth.use('web').current()
  * const actor: AdmissionActorInput = {
- *   actorId: authenticatedUser.id,
+ *   actorId: currentInput.userId,
  *   credential: 'live',
- *   current: ({ trx }) => credentialStore.verifyAndLock(authenticatedCredential, trx),
+ *   current: async ({ trx }) => {
+ *     const account = await kit.authentication.currentInTransaction(currentInput, trx)
+ *     return account.id
+ *   },
  * }
  * await admission.list(actor)
  * ```
@@ -72,7 +76,8 @@ export type AdmissionActorInput = { actorId: UserId } & (
       credential: 'live'
       /**
        * Return the live credential's user ID, or null if invalid. Use the supplied transaction
-       * and hold any separate credential lock until commit. The operation may retry this callback.
+       * and hold any separate credential lock until commit. The operation may retry this callback
+       * and propagates any failure it throws.
        */
       current: (context: { actorId: UserId; trx: Trx }) => Promise<UserId | null>
     }

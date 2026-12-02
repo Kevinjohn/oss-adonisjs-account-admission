@@ -32,13 +32,20 @@ export function testClient(): TestClient {
 export interface TestConnectionOptions {
   migrationDirectory: string
   sqliteFilename?: string
+  sqlitePoolMax?: number
   postgresSchema?: string
   onPostgresSchemaCreated?: () => void
 }
 
 /** The Lucid connection config for the client under test. */
 export function testConnection(client: TestClient, options: TestConnectionOptions) {
-  const { migrationDirectory, sqliteFilename, postgresSchema, onPostgresSchemaCreated } = options
+  const {
+    migrationDirectory,
+    sqliteFilename,
+    sqlitePoolMax = 4,
+    postgresSchema,
+    onPostgresSchemaCreated,
+  } = options
   if (postgresSchema && !/^account_schema_fixture_[a-f0-9]{32}$/.test(postgresSchema)) {
     throw new Error('PostgreSQL fixture schema must use a generated fixture identifier')
   }
@@ -80,7 +87,7 @@ export function testConnection(client: TestClient, options: TestConnectionOption
         useNullAsDefault: true,
         pool: {
           min: 1,
-          max: 4,
+          max: sqlitePoolMax,
           afterCreate(
             sqlite: { pragma(query: string): unknown },
             done: (error: Error | null, connection: unknown) => void
