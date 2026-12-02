@@ -14,7 +14,7 @@ import type {
 } from '@kevinjohn/adonisjs-account-kit/types'
 import { DateTime } from 'luxon'
 import { randomUUID } from 'node:crypto'
-import { decideAdmission } from './decisions.ts'
+import { approveFromInvitation, decideAdmission, recordInviterApproval } from './decisions.ts'
 import {
   evaluateAdmission,
   extractEmailDomain,
@@ -74,6 +74,11 @@ export class AccountAdmission {
   /** The configured guard, when middleware can use it as a default. */
   get guard(): AdmissionGuard | undefined {
     return this.#deps.config.guard
+  }
+
+  /** Record an inviter's approval inside Account Kit's acceptance transaction. */
+  [recordInviterApproval](user: AccountUser, trx: Trx, inviterId: UserId): Promise<void> {
+    return approveFromInvitation(this.#deps, trx, user, inviterId)
   }
 
   /**
@@ -206,7 +211,7 @@ export class AccountAdmission {
           const firstRequest = !row || row.requested_at === null
           // A decided account has nothing for an approver to act on.
           const undecided = !row || row.approval_status === null
-          if (firstRequest) {
+          if (firstRequest && undecided) {
             const now = sqlTimestamp(trx, DateTime.utc())
             row = await upsertAdmissionRow(trx, user.id, { requested_at: now }, now)
           }

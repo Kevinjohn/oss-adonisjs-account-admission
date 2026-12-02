@@ -22,7 +22,7 @@ export type AdmissionConflictReason =
 
 /** Whether a person is admitted, and the state of each enabled requirement. */
 export interface AdmissionDecision {
-  /** True only when every enabled requirement is met. */
+  /** True when at least one requirement is enabled and all enabled requirements are met. */
   admitted: boolean
   /** Only enabled requirements appear. */
   requirements: {
@@ -45,7 +45,7 @@ export interface AdmissionDecision {
  */
 export interface AdmissionAuthorizeCallbacks {
   /**
-   * Whether `actor` may decide admission for the requested ID, before its account is loaded.
+   * Whether `actor` may decide admission for the requested ID.
    * The application supplies this ID. Validate its type at the route boundary before comparing it
    * with stored IDs in a policy.
    */
@@ -140,11 +140,9 @@ export interface ResolvedAdmissionConfig {
 /** Options for `withInvitationEvidence`. */
 export interface AdmissionInvitationEvidenceOptions {
   /**
-   * Also approve the account when it accepts the invitation, recording the inviter as the
-   * approver. Only an inviter whose own approval stands approves: an operator invitation, an
-   * invitation whose inviter was deleted or whose approval was revoked leaves the account waiting.
-   * An existing decision is kept, so a rejected or revoked account stays refused. No
-   * `admission.approved` event is sent. Default `false`.
+   * Also approve the account when it accepts the invitation and has no decision. The inviter
+   * must meet every configured admission requirement and be allowed by `authorize.decide`.
+   * Approval is audited in the stored record as part of acceptance. Default `false`.
    */
   approve?: boolean
 }
@@ -169,12 +167,15 @@ export interface AdmissionRecord {
   /** When the person asked for approval, or null. */
   requestedAt: string | null
   invitation: AdmissionInvitationEvidence | null
-  approval: {
-    status: Exclude<AdmissionApprovalStatus, 'pending'>
-    /** Null when an operator command decided. */
-    actorId: UserId | null
-    decidedAt: string
-  } | null
+  /** `actorId` is null for an operator or a deleted approver. `actorKind` distinguishes them. */
+  approval:
+    | ({
+        status: Exclude<AdmissionApprovalStatus, 'pending'>
+        decidedAt: string
+      } & (
+        { actorKind: 'user'; actorId: UserId | null } | { actorKind: 'operator'; actorId: null }
+      ))
+    | null
   createdAt: string
   updatedAt: string
 }

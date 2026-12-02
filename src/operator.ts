@@ -5,13 +5,20 @@ import { DateTime } from 'luxon'
 import { randomUUID } from 'node:crypto'
 import {
   applyTransition,
+  approvalDecisionValues,
   approvalStatusByTransition,
   type AdmissionTransition,
 } from './decisions.ts'
-import { normalizeEmail, requireApproval, requireEmail } from './domain.ts'
+import { normalizeEmail, readAdmissionEvidence, requireApproval, requireEmail } from './domain.ts'
 import { E_ADMISSION_CONFLICT, E_ADMISSION_USER_NOT_FOUND } from './errors.ts'
 import { withAdmissionEvent } from './events.ts'
-import { admissionTable, readAdmissionRow, toAdmissionRecord, upsertAdmissionRow } from './store.ts'
+import {
+  admissionTable,
+  readAdmissionRow,
+  readBootstrapWaiting,
+  toAdmissionRecord,
+  upsertAdmissionRow,
+} from './store.ts'
 import type { AdmissionDependencies, AdmissionRecord } from './types.ts'
 
 function requireRole(role: unknown): void {
@@ -51,7 +58,7 @@ export async function applyOperatorDecision(
     (capture) =>
       new TransactionManager(deps.db).run(async (trx) => {
         const subject = await lockSubject(deps, trx, input.email)
-        return capture(trx, await applyTransition(trx, subject, transition, null))
+        return capture(trx, await applyTransition(trx, subject, transition, { kind: 'operator' }))
       }),
     (record) => ({
       type: `admission.${approvalStatusByTransition[transition]}`,
@@ -85,7 +92,7 @@ export async function grantOperatorInvitation(
       new TransactionManager(deps.db).run(async (trx) => {
         const subject = await lockSubject(deps, trx, input.email)
         const existing = await readAdmissionRow(trx, subject.id)
-        if (existing && existing.invitation_recorded_at !== null)
+        if (readAdmissionEvidence(existing).invitation)
           throw new E_ADMISSION_CONFLICT(
             'invitation_already_recorded',
             'Invitation evidence is already recorded'
@@ -138,21 +145,17 @@ export async function bootstrapOperatorInvitation(
         user_id: null,
         bootstrap_email: email,
         invitation_id: invitation.id,
-        approval_status: 'approved',
-        approval_actor_id: null,
-        approval_decided_at: now,
+        ...approvalDecisionValues(null, 'approve', { kind: 'operator' }, now),
         created_at: now,
         updated_at: now,
       })
     },
   })
-  const pending = await deps.db
-    .connection(undefined, { mode: 'write' })
-    .from(admissionTable)
-    .where('bootstrap_email', email)
-    .whereNull('user_id')
-    .where('invitation_id', issued.invitation.id)
-    .first()
+  const pending = await readBootstrapWaiting(
+    deps.db.connection(undefined, { mode: 'write' }),
+    email,
+    issued.invitation.id
+  )
   if (!pending)
     throw new E_ADMISSION_CONFLICT(
       'bootstrap_approval_changed',

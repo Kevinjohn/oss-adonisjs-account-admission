@@ -38,12 +38,12 @@ flowchart TD
   C --> D["verifyActorCredential checks any supplied current in the transaction"]
   D -->|Invalid or mismatched| X["Throw E_ADMISSION_FORBIDDEN"]
   D --> E["Load actor and check admission and self-decision"]
-  E -->|Unknown actor| U["Throw InvalidArgumentsException"]
+  E -->|Unknown actor| U["Throw E_ADMISSION_UNKNOWN_ACTOR"]
   E -->|Not admitted or self-decision| X
   E --> F["Call authorize.decide with actor, requested userId and trx context"]
   F -->|Denied| X
   F -->|Allowed| G["Load target with users.findById"]
-  G -->|Missing target| M["Throw InvalidArgumentsException with User not found"]
+  G -->|Missing target| M["Throw E_ADMISSION_USER_NOT_FOUND"]
   G -->|Same account| X
   G --> H["applyTransition checks current state and writes revoked"]
   H -->|Invalid transition| Y["Throw E_ADMISSION_CONFLICT"]

@@ -23,11 +23,11 @@ import type {
 export type AdmissionTransition = 'approve' | 'reject' | 'revoke'
 type Decided = Exclude<AdmissionApprovalStatus, 'pending'>
 
-export const approvalStatusByTransition: Record<AdmissionTransition, Decided> = {
+export const approvalStatusByTransition = {
   approve: 'approved',
   reject: 'rejected',
   revoke: 'revoked',
-}
+} as const satisfies Record<AdmissionTransition, Decided>
 
 /** The states each transition may start from; `null` is no decision yet. */
 const allowedFrom: Record<AdmissionTransition, ReadonlyArray<Decided | null>> = {
@@ -37,10 +37,10 @@ const allowedFrom: Record<AdmissionTransition, ReadonlyArray<Decided | null>> = 
 }
 
 /** The new status, or `E_ADMISSION_CONFLICT` when the transition is not allowed from `from`. */
-export function resolveNextApprovalStatus(
+export function resolveNextApprovalStatus<Transition extends AdmissionTransition>(
   from: Decided | null,
-  transition: AdmissionTransition
-): Decided {
+  transition: Transition
+): (typeof approvalStatusByTransition)[Transition] {
   if (!allowedFrom[transition].includes(from))
     throw new E_ADMISSION_CONFLICT(
       'invalid_transition',
@@ -49,23 +49,55 @@ export function resolveNextApprovalStatus(
   return approvalStatusByTransition[transition]
 }
 
+export const recordInviterApproval = Symbol('recordInviterApproval')
+
+type ApprovalActor = { kind: 'operator' } | { kind: 'user'; id: UserId }
+
+/** The persisted result of a transition, shared by user decisions and waiting operator approvals. */
+export function approvalDecisionValues<Transition extends AdmissionTransition>(
+  from: Decided | null,
+  transition: Transition,
+  actor: ApprovalActor,
+  now: string
+) {
+  return {
+    approval_status: resolveNextApprovalStatus(from, transition),
+    approval_actor_kind: actor.kind,
+    approval_actor_id: actor.kind === 'user' ? actor.id : null,
+    approval_decided_at: now,
+  }
+}
+
 /** Apply a transition to the locked subject and return the updated record. */
 export async function applyTransition(
   trx: Trx,
   subject: AccountUser,
   transition: AdmissionTransition,
-  actorId: UserId | null
+  actor: ApprovalActor
 ): Promise<AdmissionRecord> {
   const row = await readAdmissionRow(trx, subject.id)
-  const status = resolveNextApprovalStatus(row?.approval_status ?? null, transition)
   const now = sqlTimestamp(trx, DateTime.utc())
-  const updated = await upsertAdmissionRow(
-    trx,
-    subject.id,
-    { approval_status: status, approval_actor_id: actorId, approval_decided_at: now },
-    now
-  )
+  const values = approvalDecisionValues(row?.approval_status ?? null, transition, actor, now)
+  const updated = await upsertAdmissionRow(trx, subject.id, values, now)
   return toAdmissionRecord(updated, subject.email)
+}
+
+/** The subject is locked by Account Kit or was created in its acceptance transaction. */
+export async function approveFromInvitation(
+  { kit, config }: AdmissionDependencies,
+  trx: Trx,
+  subject: AccountUser,
+  inviterId: UserId
+): Promise<void> {
+  if (!config.approval || String(inviterId) === String(subject.id)) return
+  const { users } = kit
+  await users.lock(trx, inviterId)
+  const actor = await users.findById(inviterId, trx)
+  if (!actor || String(actor.id) === String(subject.id)) return
+  const actorRow = await readAdmissionRow(trx, actor.id)
+  if (!evaluateAdmission(config, actor, actorRow).admitted) return
+  if ((await config.approval.authorize.decide(actor, subject.id, { trx })) !== true) return
+  await applyTransition(trx, subject, 'approve', { kind: 'user', id: actor.id })
 }
 
 /**
@@ -87,15 +119,22 @@ export async function decideAdmission(
     (capture) =>
       new TransactionManager(deps.db).run(async (trx) => {
         // Writing approval_actor_id takes a foreign-key lock on the actor's row, so two approvers
-        // deciding on each other would deadlock if each locked only its subject. Lock both in id order.
-        for (const id of [actorId, userId].sort((a, b) => (String(a) < String(b) ? -1 : 1)))
-          await users.lock(trx, id)
+        // deciding on each other would deadlock if each locked only its subject. Lock both in id
+        // order, taking one lock when both inputs name the same account ID.
+        const locks = new Map<string, UserId>([
+          [String(userId), userId],
+          [String(actorId), actorId],
+        ])
+        for (const id of [...locks.keys()].sort()) await users.lock(trx, locks.get(id)!)
         await verifyActorCredential(actorId, current, trx)
         const actor = await requireDecidingActor(deps, { actorId, userId }, authorize, trx)
         const subject = await users.findById(userId, trx)
         if (!subject) throw new E_ADMISSION_USER_NOT_FOUND()
         if (String(actor.id) === String(subject.id)) throw new E_ADMISSION_FORBIDDEN()
-        return capture(trx, await applyTransition(trx, subject, transition, actor.id))
+        return capture(
+          trx,
+          await applyTransition(trx, subject, transition, { kind: 'user', id: actor.id })
+        )
       }),
     (record) => ({
       type: `admission.${approvalStatusByTransition[transition]}`,

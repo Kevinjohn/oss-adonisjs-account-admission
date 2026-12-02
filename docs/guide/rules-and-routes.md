@@ -106,14 +106,17 @@ account's admission record and clear any references to it as an approver when th
 Account Kit's account deletion operation.
 
 To admit invited people without a second approval, use `withInvitationEvidence({ approve: true })`
-or `withInvitationEvidence(next, { approve: true })`. Acceptance then also approves an account that
-has no approval decision, recording the inviter as the approver. The inviter's own approval must
-stand at acceptance: an invitation from an operator, from a deleted account or from an inviter
-whose approval was revoked leaves the account waiting for approval. A rejected or revoked account
-stays refused, and no `admission.approved` event is sent. Anyone allowed to send invitations can
-then admit people, so leave it off where inviting and approving are separate duties. People who
-sign up without an invitation still need approval. On PostgreSQL the approval locks the
-inviter's user row, so an acceptance can rarely fail with a deadlock error; retry it.
+or `withInvitationEvidence(next, { approve: true })`. Install the Admission provider so the hook
+can resolve the configured service. When approval is enabled and the account has no decision, the
+hook locks the inviter's account and checks every configured admission requirement. The account
+is approved if `approval.authorize.decide` also allows it. Existing decisions stay in place.
+An invitation from an operator or a deleted inviter leaves the account waiting unless the
+invitation carries a waiting bootstrap approval.
+
+The inviter's ID, actor kind and decision time are recorded in the acceptance transaction.
+Account Kit supplies the post-commit invitation notification. Use the admission record to inspect
+the approval. On PostgreSQL, concurrent changes may deadlock when acceptance needs the
+inviter's user lock. Retry acceptance if the database aborts it.
 
 Both helpers come from `@kevinjohn/adonisjs-account-admission` and accept an optional existing
 callback. The helper does its work before that callback, using the same `trx`. Compose the

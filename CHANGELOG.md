@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Approval requests leave approved, rejected and revoked records untouched. Admission checks
+  require complete evidence and at least one enabled requirement.
+- The generated migration checks admission row kinds and evidence tuples. Approval records expose
+  `actorKind` so a deleted approver remains distinct from an operator command.
+- Invitation approval checks the locked inviter's current admission and decision policy.
+  Bootstrap and invitation approvals are audited in the stored record as part of acceptance.
+  Decision actions check actor authority before loading the subject, then reject canonical
+  self-decisions before writing a decision.
+
 ## 0.6.0 - 2026-12-01
 
 - `defineConfig` accepts `invitation: { required: false }` alongside at least one required rule

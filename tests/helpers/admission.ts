@@ -26,15 +26,9 @@ export async function makeAdmission(
 ) {
   const service = await makeService(kit, overrides)
   const config = await resolveAdmissionConfig(admission, kit.app)
-  return {
-    ...service,
-    admissionConfig: config,
-    admission: new AccountAdmission({
-      kit: service.account,
-      db: kit.db,
-      config,
-    }),
-  }
+  const admissionService = new AccountAdmission({ kit: service.account, db: kit.db, config })
+  kit.app.container.bindValue('admission', admissionService)
+  return { ...service, admissionConfig: config, admission: admissionService }
 }
 
 /** Write admission columns for a user directly, as a test fixture. */
@@ -57,6 +51,11 @@ export async function writeAdmissionRow(
     invitation_source: values.invited ? 'invitation' : null,
     invitation_recorded_at: values.invited ? now : null,
     approval_status: values.approval ?? null,
+    approval_actor_kind: values.approval
+      ? values.actorId === undefined || values.actorId === null
+        ? 'operator'
+        : 'user'
+      : null,
     approval_actor_id: values.approval ? (values.actorId ?? null) : null,
     approval_decided_at: values.approval ? now : null,
     updated_at: now,

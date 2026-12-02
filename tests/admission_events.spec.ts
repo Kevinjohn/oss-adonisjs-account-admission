@@ -17,13 +17,13 @@ test.group('admission events', (group) => {
       { authentication: { strategy: 'session', guard: 'web' } }
     )
     for (const [email, approval] of [
-      ['approved@example.test', 'approved'],
-      ['rejected@example.test', 'rejected'],
+      ['ted.kord@example.test', 'approved'],
+      ['jaime.reyes@example.test', 'rejected'],
     ] as const) {
       const person = await insertUser(kit, { email })
       await writeAdmissionRow(kit, person.id, { invited: true, approval })
       const record = await admission.request({ userId: person.id, revision: null })
-      assert.isNotNull(record.requestedAt)
+      assert.isNull(record.requestedAt)
     }
     assert.deepEqual(events, [])
   })

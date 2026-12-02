@@ -139,38 +139,21 @@ test.group('admission decisions', (group) => {
     assert.isNull(await status(subject))
   })
 
-  test('checks decision authority before loading a subject for every transition', async ({
-    assert,
-  }) => {
+  test('keeps denial independent of subject existence for every transition', async ({ assert }) => {
     const actor = await owner()
     const pending = await insertUser(kit, { email: 'pending@example.test' })
     const subject = await insertUser(kit, { email: 'subject@example.test' })
     const missingId = 999_999
-    const users = makeUsersAdapter(kit.db, kit.hash)
-    const lookups: UserId[] = []
     let allowed = false
-    const { admission } = await makeAdmission(
-      kit,
-      {
-        approval: {
-          required: true,
-          authorize: { ...allowDecisions, decide: async () => allowed },
-        },
+    const { admission } = await makeAdmission(kit, {
+      approval: {
+        required: true,
+        authorize: { ...allowDecisions, decide: async () => allowed },
       },
-      {
-        users: {
-          ...users,
-          findById: (id, trx) => {
-            lookups.push(id)
-            return users.findById(id, trx)
-          },
-        },
-      }
-    )
+    })
 
     for (const transition of transitions) {
       for (const actorId of [actor.id, pending.id]) {
-        lookups.length = 0
         for (const userId of [subject.id, missingId]) {
           const error = await admission[transition]({ actorId, userId }).catch((caught) => caught)
           assert.instanceOf(error, E_ADMISSION_FORBIDDEN)
@@ -180,7 +163,6 @@ test.group('admission decisions', (group) => {
             message: 'Access denied',
           })
         }
-        assert.deepEqual(lookups, [actorId, actorId])
       }
     }
 
@@ -195,6 +177,56 @@ test.group('admission decisions', (group) => {
         E_ADMISSION_FORBIDDEN
       )
     }
+  })
+
+  test('locks an exact self-decision once before policy and still blocks aliased self-decisions', async ({
+    assert,
+  }) => {
+    const actor = await owner('kori.anders@example.test')
+    const users = makeUsersAdapter(kit.db, kit.hash)
+    const consulted: UserId[] = []
+    const { admission, account } = await makeAdmission(
+      kit,
+      {
+        approval: {
+          required: true,
+          authorize: {
+            ...allowDecisions,
+            decide: async (_decider, userId) => {
+              consulted.push(userId)
+              return true
+            },
+          },
+        },
+      },
+      {
+        users: {
+          ...users,
+          findById: (id, trx) => users.findById(id === 'starfire' ? actor.id : id, trx),
+        },
+      }
+    )
+    const acquired: UserId[] = []
+    const lock = account.users.lock
+    account.users.lock = async (trx, id) => {
+      acquired.push(id)
+      await lock(trx, id === 'starfire' ? actor.id : id)
+    }
+
+    await assert.rejects(
+      () => admission.approve({ actorId: actor.id, userId: String(actor.id) }),
+      E_ADMISSION_FORBIDDEN
+    )
+    assert.deepEqual(acquired, [actor.id])
+    assert.deepEqual(consulted, [])
+
+    acquired.length = 0
+    await assert.rejects(
+      () => admission.revoke({ actorId: actor.id, userId: 'starfire' }),
+      E_ADMISSION_FORBIDDEN
+    )
+    assert.deepEqual(consulted, ['starfire'])
+    assert.equal(await status(actor), 'approved')
   })
 
   test('revalidates the live credential in the decision and listing transactions', async ({

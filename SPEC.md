@@ -168,7 +168,7 @@ Keep the internal module structure lean and cohesive (avoid splitting into 19 ti
     - Publishes `stubs/config/admission.stub` → `config/admission.ts`
     - Publishes `stubs/make/migration/create_account_admissions.stub` → `database/migrations/<timestamp>_create_account_admissions_table.ts` (preserving existing files on rerun)
     - Registers `@kevinjohn/adonisjs-account-admission/admission_provider` and `@kevinjohn/adonisjs-account-admission/commands` in `adonisrc.ts`
-- **Database table:** Keep **`account_admissions`** with the exact existing schema so existing databases need no migration.
+- **Database table:** Keep **`account_admissions`**, distinguish bootstrap and user-bound rows with checks, and retain the original actor kind after account deletion.
 - **Lifecycle hooks for Account Kit:** Keep `withInvitationEvidence` and `withAdmissionCleanup` exported from `.` so host apps wire them into Account Kit's `onInvitationAccepted` and `onAccountDeletingTransaction`.
 
 ### 2.5 Preserved Security & Correctness Invariants (Non-Negotiable)
