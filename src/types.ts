@@ -148,6 +148,10 @@ export interface AdmissionConfig {
    * accepted invitation is recorded only when Account Kit's `onInvitationAccepted` is wired through
    * `withInvitationEvidence`. With `required: true` and no hook, only `admission:grant-invitation`
    * supplies evidence.
+   *
+   * Recorded evidence is permanent history while the account exists. `revoke` needs approval
+   * configured and an approved account, so without approval there is no per-user withdrawal: the
+   * account stays admitted while the other rules pass, and deleting it is the per-user exit.
    */
   invitation?: { required: boolean }
   approval?: { required: true; authorize: AdmissionAuthorizeCallbacks }

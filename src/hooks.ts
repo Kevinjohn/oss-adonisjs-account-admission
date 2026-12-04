@@ -24,6 +24,9 @@ type InvitationAccepted = (user: AccountUser, invitation: Invitation, trx: Trx) 
  * recheck the inviter; only `{ approve: true }` checks the inviter at acceptance. When an inviter
  * loses authority, revoke their outstanding invitations with `kit.invitations.revoke`.
  *
+ * Evidence is permanent history while the account exists. Without approval configured, no
+ * per-user action withdraws the admission it grants; deleting the account is the per-user exit.
+ *
  * With `{ approve: true }`, also approve an account without a decision when the locked inviter
  * meets admission requirements and the approval policy allows the decision. Account Kit already
  * owns the acceptance and subject locks, so concurrent account changes can cause a PostgreSQL
