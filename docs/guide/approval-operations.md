@@ -104,8 +104,8 @@ replaces the pending pair. With the [invitation acceptance hook](rules-and-route
 installed, the matching invitation can attach its waiting approval on acceptance. The stored
 decision retains the operator provenance and the time it was issued. If the account already
 has an admission row without a decision, the approval moves onto it; a recorded decision is
-kept. A waiting approval whose invitation expired, was revoked or removed, or was accepted
-without the hook is stale. The next bootstrap, any invitation acceptance through the hook, or an
+kept. A waiting approval whose invitation expired over a minute ago, was revoked or removed, or
+was accepted without the hook is stale. The next bootstrap, any invitation acceptance through the hook, or an
 operator approve or revoke deletes every stale waiting approval. After an acceptance without the
 hook, run `admission:approve` for the account.
 Cancelling bootstrap leaves the invitation usable on its ordinary terms.
