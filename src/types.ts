@@ -50,7 +50,12 @@ export interface AdmissionAuthorizeCallbacks {
    * with stored IDs in a policy.
    */
   decide(actor: AccountUser, userId: UserId, context?: AuthorizationContext): Promise<boolean>
-  /** Whether `actor` may list records. Use `context.trx` for reads while the actor is locked. */
+  /**
+   * Whether `actor` may list records. Allowing it lets the actor page through every user-bound
+   * admission record, each with the account's current email; `list` has no per-record filter. Deny
+   * it to approvers whose authority covers only some accounts. Use `context.trx` for reads while
+   * the actor is locked.
+   */
   list(actor: AccountUser, context?: AuthorizationContext): Promise<boolean>
 }
 

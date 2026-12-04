@@ -303,7 +303,8 @@ export class AccountAdmission {
 
   /**
    * Admission records a page at a time, after `authorize.list` allows the locked actor.
-   * A live credential is revalidated under the account lock.
+   * A live credential is revalidated under the account lock. `status: 'pending'` lists only
+   * accounts that asked for approval through `request` and have no decision yet.
    *
    * @example
    * ```ts
