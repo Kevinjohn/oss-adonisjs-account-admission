@@ -10,7 +10,7 @@ As an application operator, I want to approve an existing account from the trust
 
 ## Acceptance criteria
 
-- The account must exist. Pending, rejected and revoked accounts may become approved. The record has `actorKind: 'operator'` and `actorId: null`. The event source is `operator`. Shell access is the authorisation boundary. Output includes the result, user ID and email.
+- The account must exist. Pending, rejected and revoked accounts may become approved. The record has `actorKind: 'operator'` and `actorId: null`. The event source is `operator`. Shell access is the authorisation boundary. Output includes the result, user ID and email. The same transaction deletes waiting bootstrap approvals whose invitation expired over a minute ago or is gone, so an account that accepted a bootstrap invitation without the evidence hook leaves no waiting row behind.
 
 See [shared inputs, transitions and error boundaries](REFERENCE.md#approval-transitions-and-observers).
 

@@ -50,6 +50,17 @@
 - Type change: `decidedAt` on decision notifications and `notification` on the observer causes of
   `AdmissionPostCommitCause` are required. Code that builds these values by hand (an `onEvent`
   test double, `new E_ADMISSION_POST_COMMIT({ kind: 'observer', ... })`) must supply them.
+- Approval operations on an installation without approval throw `E_ADMISSION_APPROVAL_DISABLED`,
+  an `InvalidArgumentsException` that keeps the `E_INVALID_ARGUMENTS_EXCEPTION` code.
+- Operator commands name the real cause on stderr: disabled approval names `config/admission.ts`,
+  a conflict prints its own message, and any other failure prints its code and error name. The
+  invitation-disabled line offers `admission:approve` only when approval is enabled.
+- Bootstrap, invitation acceptance through `withInvitationEvidence` and operator approve or revoke
+  delete every waiting bootstrap approval whose invitation expired over a minute ago or is gone,
+  including one left by an acceptance without the hook.
+- A bootstrap approval attaches to an account's existing admission row when that row has no
+  decision, for example after an operator recorded invitation evidence before activation. A
+  recorded decision is still kept.
 
 ## 0.9.0 - 2026-12-02
 

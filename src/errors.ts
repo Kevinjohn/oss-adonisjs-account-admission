@@ -70,10 +70,19 @@ class AdmissionInvalidListQueryException extends AdmissionException {
 class AdmissionInvitationDisabledException extends InvalidArgumentsException {
   static code = 'E_ADMISSION_INVITATION_DISABLED'
   static message =
-    'This installation does not use invitation evidence. Run admission:approve to admit a waiting account.'
+    'This installation does not use invitation evidence. Enable invitation in config/admission.ts, or run admission:approve when approval is enabled.'
 
   constructor() {
     super(AdmissionInvitationDisabledException.message)
+  }
+}
+
+class AdmissionApprovalDisabledException extends InvalidArgumentsException {
+  static status = 500
+  static message = 'Admission approval is disabled'
+
+  constructor() {
+    super(AdmissionApprovalDisabledException.message)
   }
 }
 
@@ -121,5 +130,10 @@ export const E_ADMISSION_INVALID_SESSION = AdmissionInvalidSessionException
  * code.
  */
 export const E_ADMISSION_UNVERIFIED_EMAIL = AdmissionUnverifiedEmailException
+/**
+ * The installation did not configure approval. Keeps the `E_INVALID_ARGUMENTS_EXCEPTION` code of
+ * its parent.
+ */
+export const E_ADMISSION_APPROVAL_DISABLED = AdmissionApprovalDisabledException
 /** The operation committed before a follow-up failed. */
 export const E_ADMISSION_POST_COMMIT = AdmissionPostCommitException
