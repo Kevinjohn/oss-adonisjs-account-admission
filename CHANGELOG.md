@@ -61,6 +61,10 @@
 - A bootstrap approval attaches to an account's existing admission row when that row has no
   decision, for example after an operator recorded invitation evidence before activation. A
   recorded decision is still kept.
+- `admission:bootstrap` adds `approvalState: 'waiting'` to its JSON result and a stderr notice:
+  the approval attaches only when the account accepts the invitation through
+  `withInvitationEvidence()`; otherwise run `admission:approve <email>`. `approval: 'approved'`
+  keeps its value.
 
 ## 0.9.0 - 2026-12-02
 

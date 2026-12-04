@@ -361,7 +361,9 @@ export class AccountAdmission {
         grantOperatorInvitation(AccountAdmission.#dependencies(this), input),
       /**
        * Issues an operator invitation and an approval waiting for the account it creates; that
-       * account lands admitted once its invitation evidence is recorded.
+       * account lands admitted once its invitation evidence is recorded. The approval attaches
+       * when the account accepts this invitation through `withInvitationEvidence()`; otherwise
+       * run `admission:approve <email>`.
        *
        * @example
        * ```ts

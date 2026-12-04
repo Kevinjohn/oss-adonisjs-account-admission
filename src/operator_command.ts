@@ -69,7 +69,10 @@ export function completeOperatorCommand(command: OperatorCommand): boolean {
   return true
 }
 
-/** Print the committed invitation and send diagnostics to stderr. */
+/**
+ * Print the committed invitation and send diagnostics to stderr. Admission cannot see Account
+ * Kit's acceptance hook, so the approval is reported as waiting.
+ */
 export function writeBootstrapResult(command: OperatorCommand, result: OperatorInviteResult): void {
   const { invitation, url, fault } = result
   if (url)
@@ -78,6 +81,11 @@ export function writeBootstrapResult(command: OperatorCommand, result: OperatorI
         'The printed link is a bearer secret: anyone holding it can use it until it expires. Share it only over a trusted channel.'
       )
     )
+  command.logger.logError(
+    command.logger.prepareWarning(
+      `The approval attaches when the account accepts this invitation through withInvitationEvidence(); otherwise run admission:approve ${invitation.email}.`
+    )
+  )
   writeResult(command, {
     result: 'printed',
     id: invitation.id,
@@ -85,6 +93,7 @@ export function writeBootstrapResult(command: OperatorCommand, result: OperatorI
     role: invitation.role,
     expiresAt: invitation.expiresAt.toISO(),
     approval: 'approved',
+    approvalState: 'waiting',
     ...(url ? { url } : {}),
     ...(fault ? { fault } : {}),
   })

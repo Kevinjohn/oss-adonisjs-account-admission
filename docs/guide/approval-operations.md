@@ -99,8 +99,11 @@ disabled in `config/admission.ts`. A conflict prints the conflict's own message.
 failure prints only its code and error name: the underlying message can hold a secret such as a
 link.
 
-Bootstrap prints a secret invitation link. Share it through a trusted channel. A later bootstrap
-replaces the pending pair. With the [invitation acceptance hook](rules-and-routes.md#record-evidence-and-clean-up-on-deletion)
+Bootstrap prints a secret invitation link. Share it through a trusted channel. Its JSON result
+reports `approvalState: 'waiting'` (`approval: 'approved'` is the decision it waits to record), and
+stderr repeats that the approval attaches when the account accepts this invitation through
+`withInvitationEvidence()`; otherwise run `admission:approve <email>`. A later bootstrap replaces
+the pending pair. With the [invitation acceptance hook](rules-and-routes.md#record-evidence-and-clean-up-on-deletion)
 installed, the matching invitation can attach its waiting approval on acceptance. The stored
 decision retains the operator provenance and the time it was issued. If the account already
 has an admission row without a decision, the approval moves onto it; a recorded decision is
