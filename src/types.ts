@@ -208,7 +208,14 @@ export interface AdmissionPage {
 
 /** Handle for an active scoped Account Admission test fake. */
 export interface AdmissionFake extends Disposable {
-  /** Restores the configured Account Admission service. Safe to call more than once. */
+  /**
+   * Restores the configured Account Admission service. Safe to call more than once.
+   *
+   * @example
+   * ```ts
+   * fake.restore()
+   * ```
+   */
   restore(): void
   [Symbol.dispose](): void
 }
