@@ -9,7 +9,11 @@ import {
 } from '@kevinjohn/adonisjs-account-kit/errors'
 import { createManagedGuard } from '@kevinjohn/adonisjs-account-kit/http'
 import { defineConfig } from '../src/config.ts'
-import { E_ADMISSION_REQUIRED } from '../src/errors.ts'
+import {
+  E_ADMISSION_INVALID_SESSION,
+  E_ADMISSION_REQUIRED,
+  E_ADMISSION_UNVERIFIED_EMAIL,
+} from '../src/errors.ts'
 import AdmissionMiddleware, { createAdmissionMiddleware } from '../src/middleware.ts'
 import { AccountAdmission } from '../src/service.ts'
 import { createBarrier } from './helpers/lock_coordination.ts'
@@ -90,9 +94,34 @@ test.group('admission gate', (group) => {
       // A pending account fails the credential check first, not the admission check.
       await writeAdmissionRow(kit, person.id, {})
       await assert.rejects(() => admission.require(input), E_ACCOUNT_KIT_INVALID_SESSION)
-      await assert.rejects(() => admission.current(input), E_ACCOUNT_KIT_INVALID_SESSION)
+      const refused = await admission.current(input).catch((caught) => caught)
+      assert.instanceOf(refused, E_ACCOUNT_KIT_INVALID_SESSION)
+      // Kit's own refusal reaches the caller unchanged.
+      assert.notInstanceOf(refused, E_ADMISSION_INVALID_SESSION)
     })
   }
+
+  test('refuses a credential whose account is gone with an Admission session error', async ({
+    assert,
+  }) => {
+    const { admission } = await makeAdmission(kit, approvalOnly, {
+      authentication: strategies.session.authentication,
+    })
+    const person = await insertUser(kit)
+    await writeAdmissionRow(kit, person.id, { approval: 'approved' })
+    // Kit validates the credential; Admission's own account read then finds nothing.
+    admission.kit.users.findById = async () => null
+    for (const call of [
+      () => admission.current({ userId: person.id, revision: null }),
+      () => admission.require({ userId: person.id, revision: null }),
+    ]) {
+      const error = await call().catch((caught) => caught)
+      assert.instanceOf(error, E_ADMISSION_INVALID_SESSION)
+      assert.instanceOf(error, E_ACCOUNT_KIT_INVALID_SESSION)
+      assert.equal(error.code, 'E_ACCOUNT_KIT_INVALID_SESSION')
+      assert.equal(error.status, 401)
+    }
+  })
 
   test('refuses an unconfirmed account first unless active is false', async ({ assert }) => {
     const { admission } = await makeAdmission(kit, approvalOnly, {
@@ -100,7 +129,11 @@ test.group('admission gate', (group) => {
     })
     const person = await insertUser(kit, { verified: false })
     const input = { userId: person.id, revision: null }
-    await assert.rejects(() => admission.require(input), E_ACCOUNT_KIT_UNVERIFIED_EMAIL)
+    const unverified = await admission.require(input).catch((caught) => caught)
+    assert.instanceOf(unverified, E_ADMISSION_UNVERIFIED_EMAIL)
+    assert.instanceOf(unverified, E_ACCOUNT_KIT_UNVERIFIED_EMAIL)
+    assert.equal(unverified.code, 'E_ACCOUNT_KIT_UNVERIFIED_EMAIL')
+    assert.equal(unverified.status, 403)
     await assert.rejects(() => admission.require(input, { active: false }), E_ADMISSION_REQUIRED)
     await writeAdmissionRow(kit, person.id, { approval: 'approved' })
     await assert.rejects(() => admission.require(input), E_ACCOUNT_KIT_UNVERIFIED_EMAIL)

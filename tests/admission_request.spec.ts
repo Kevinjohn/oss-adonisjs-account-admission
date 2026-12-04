@@ -4,6 +4,7 @@ import {
   E_ACCOUNT_KIT_INVALID_SESSION,
   E_ACCOUNT_KIT_UNVERIFIED_EMAIL,
 } from '@kevinjohn/adonisjs-account-kit/errors'
+import { E_ADMISSION_INVALID_SESSION, E_ADMISSION_UNVERIFIED_EMAIL } from '../src/errors.ts'
 import { useAdmissionApp } from './helpers/admission_schema.ts'
 import { allowDecisions, makeAdmission, writeAdmissionRow } from './helpers/admission.ts'
 import { insertUser } from './helpers/fakes.ts'
@@ -75,14 +76,37 @@ test.group('admission request', (group) => {
       { authentication }
     )
     const person = await insertUser(kit, { verified: false })
-    await assert.rejects(
-      () => admission.request({ userId: person.id, revision: null }),
-      E_ACCOUNT_KIT_UNVERIFIED_EMAIL
+    const unverified = await admission
+      .request({ userId: person.id, revision: null })
+      .catch((caught) => caught)
+    assert.instanceOf(unverified, E_ADMISSION_UNVERIFIED_EMAIL)
+    assert.instanceOf(unverified, E_ACCOUNT_KIT_UNVERIFIED_EMAIL)
+    assert.equal(unverified.code, 'E_ACCOUNT_KIT_UNVERIFIED_EMAIL')
+    const refused = await admission.request({ userId: person.id }).catch((caught) => caught)
+    assert.instanceOf(refused, E_ACCOUNT_KIT_INVALID_SESSION)
+    // Kit's own refusal reaches the caller unchanged.
+    assert.notInstanceOf(refused, E_ADMISSION_INVALID_SESSION)
+    assert.lengthOf(await kit.db.from('account_admissions'), 0)
+  })
+
+  test('refuses a credential whose account is gone with an Admission session error', async ({
+    assert,
+  }) => {
+    const { admission } = await makeAdmission(
+      kit,
+      { approval: { required: true, authorize: allowDecisions } },
+      { authentication }
     )
-    await assert.rejects(
-      () => admission.request({ userId: person.id }),
-      E_ACCOUNT_KIT_INVALID_SESSION
-    )
+    const person = await insertUser(kit)
+    // Kit validates the credential; Admission's own account read then finds nothing.
+    admission.kit.users.findById = async () => null
+    const error = await admission
+      .request({ userId: person.id, revision: null })
+      .catch((caught) => caught)
+    assert.instanceOf(error, E_ADMISSION_INVALID_SESSION)
+    assert.instanceOf(error, E_ACCOUNT_KIT_INVALID_SESSION)
+    assert.equal(error.code, 'E_ACCOUNT_KIT_INVALID_SESSION')
+    assert.equal(error.status, 401)
     assert.lengthOf(await kit.db.from('account_admissions'), 0)
   })
 })
