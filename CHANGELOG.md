@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- A `fakeAdmission` override of `decide` or `kit` now reaches `approve`, `reject`, `revoke`,
+  `list`, the `operator` methods, invitation approval and `isAdmitted` with a `trx`, as the
+  testing documentation promised.
+
 ## 0.9.0 - 2026-12-02
 
 - Use `defineCommands({ exclude })` from `@kevinjohn/adonisjs-account-admission/define_commands`
