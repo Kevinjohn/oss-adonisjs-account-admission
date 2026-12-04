@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Approval operations on an installation without approval throw `E_ADMISSION_APPROVAL_DISABLED`,
+  an `InvalidArgumentsException` that keeps the `E_INVALID_ARGUMENTS_EXCEPTION` code.
+
 ## 0.9.0 - 2026-12-02
 
 - Use `defineCommands({ exclude })` from `@kevinjohn/adonisjs-account-admission/define_commands`

@@ -153,7 +153,7 @@ const statuses: readonly AdmissionApprovalStatus[] = ['pending', 'approved', 're
  * Admission records ordered by creation, after `authorize.list` allows the actor. `pending` lists
  * people who asked and have no decision; omit `status` for every record.
  *
- * @throws {InvalidArgumentsException} If approval is disabled.
+ * @throws {E_ADMISSION_APPROVAL_DISABLED} If approval is disabled.
  * @throws {E_ADMISSION_INVALID_LIST_QUERY} If a filter, limit or cursor is invalid.
  * @throws {E_ADMISSION_UNKNOWN_ACTOR} If the actor is unknown.
  * @throws {E_ADMISSION_FORBIDDEN} If the credential fails, the actor is not admitted or `authorize.list` denies access.

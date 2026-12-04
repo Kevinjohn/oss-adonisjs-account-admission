@@ -1,6 +1,7 @@
 import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test } from '@japa/runner'
+import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { AccountKit, defineConfig as defineKitConfig } from '@kevinjohn/adonisjs-account-kit'
 import type { Trx, UserId } from '@kevinjohn/adonisjs-account-kit/types'
 import type * as Root from '@kevinjohn/adonisjs-account-admission'
@@ -55,6 +56,13 @@ if (process.env.TEST_BUILT_EXPORTS === '1')
     expectTypeOf<
       ConstructorParameters<typeof errors.E_ADMISSION_INVITATION_DISABLED>
     >().toEqualTypeOf<[]>()
+    assert.equal(root.errors.E_ADMISSION_APPROVAL_DISABLED, errors.E_ADMISSION_APPROVAL_DISABLED)
+    assert.instanceOf(errors.E_ADMISSION_APPROVAL_DISABLED.prototype, InvalidArgumentsException)
+    assert.propertyVal(
+      new errors.E_ADMISSION_APPROVAL_DISABLED(),
+      'code',
+      'E_INVALID_ARGUMENTS_EXCEPTION'
+    )
     expectTypeOf<Root.AdmissionConfig>().toEqualTypeOf<Types.AdmissionConfig>()
     expectTypeOf<Root.AdmissionDecision>().toEqualTypeOf<Types.AdmissionDecision>()
     expectTypeOf<Root.AdmissionActorInput>().toEqualTypeOf<Types.AdmissionActorInput>()

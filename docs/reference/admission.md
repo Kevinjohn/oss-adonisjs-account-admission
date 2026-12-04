@@ -60,6 +60,7 @@ owns HTTP response rendering and what admission information it exposes to each c
 | `E_ADMISSION_UNKNOWN_ACTOR`       |    422 | The deciding or listing actor does not exist.                                                                                                            |
 | `E_ADMISSION_INVALID_LIST_QUERY`  |    422 | A listing status filter, page limit or cursor is invalid.                                                                                                |
 | `E_ADMISSION_INVITATION_DISABLED` |    500 | The operator attempted to record invitation evidence when it is disabled. See [trusted shell operations](../guide/approval-operations.md#trusted-shell). |
+| `E_ADMISSION_APPROVAL_DISABLED`   |    500 | An approval operation ran when approval is disabled. Its `code` is `E_INVALID_ARGUMENTS_EXCEPTION`.                                                      |
 | `E_ADMISSION_CONFLICT`            |    409 | See `reason` for invalid transition, existing evidence, or changed bootstrap approval.                                                                   |
 | `E_ADMISSION_POST_COMMIT`         |    500 | The record changed before an observer or other follow-up failed. Inspect stored state before retrying.                                                   |
 

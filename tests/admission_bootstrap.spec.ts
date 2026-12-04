@@ -3,7 +3,7 @@ import { test } from '@japa/runner'
 import { withInvitationEvidence } from '../src/hooks.ts'
 import { TransactionManager } from '@kevinjohn/adonisjs-account-kit/transaction'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
-import { E_ADMISSION_CONFLICT } from '../src/errors.ts'
+import { E_ADMISSION_APPROVAL_DISABLED, E_ADMISSION_CONFLICT } from '../src/errors.ts'
 import {
   E_ACCOUNT_KIT_CAPABILITY_DISABLED,
   E_ACCOUNT_KIT_EMAIL_ALREADY_REGISTERED,
@@ -196,11 +196,14 @@ test.group('admission bootstrap', (group) => {
     const issued = await enabled.operator.bootstrap({ email, role: 'owner' })
     const { admission } = await makeAdmission(kit, { domains: { allowed: ['example.test'] } })
 
-    await assert.rejects(
-      () => admission.operator.cancelBootstrap({ email }),
-      InvalidArgumentsException,
-      /Admission approval is disabled/
-    )
+    const error = await admission.operator
+      .cancelBootstrap({ email })
+      .catch((caught: unknown) => caught)
+    assert.instanceOf(error, E_ADMISSION_APPROVAL_DISABLED)
+    assert.instanceOf(error, InvalidArgumentsException)
+    assert.propertyVal(error, 'code', 'E_INVALID_ARGUMENTS_EXCEPTION')
+    assert.propertyVal(error, 'status', 500)
+    assert.propertyVal(error, 'message', 'Admission approval is disabled')
     const pending = await waiting().first()
     assert.equal(pending?.invitation_id, issued.invitation.id)
   })

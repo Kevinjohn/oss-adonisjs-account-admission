@@ -67,6 +67,15 @@ class AdmissionInvitationDisabledException extends InvalidArgumentsException {
   }
 }
 
+class AdmissionApprovalDisabledException extends InvalidArgumentsException {
+  static status = 500
+  static message = 'Admission approval is disabled'
+
+  constructor() {
+    super(AdmissionApprovalDisabledException.message)
+  }
+}
+
 /** Failures observed after an admission transaction committed. */
 export type AdmissionPostCommitCause =
   | { kind: 'transaction'; transaction: unknown }
@@ -102,5 +111,10 @@ export const E_ADMISSION_UNKNOWN_ACTOR = AdmissionUnknownActorException
 export const E_ADMISSION_INVALID_LIST_QUERY = AdmissionInvalidListQueryException
 /** The installation did not configure invitation evidence. */
 export const E_ADMISSION_INVITATION_DISABLED = AdmissionInvitationDisabledException
+/**
+ * The installation did not configure approval. Keeps the `E_INVALID_ARGUMENTS_EXCEPTION` code of
+ * its parent.
+ */
+export const E_ADMISSION_APPROVAL_DISABLED = AdmissionApprovalDisabledException
 /** The operation committed before a follow-up failed. */
 export const E_ADMISSION_POST_COMMIT = AdmissionPostCommitException

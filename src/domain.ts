@@ -1,6 +1,7 @@
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import type { AccountUser } from '@kevinjohn/adonisjs-account-kit/types'
 import { readIsoTimestamp } from '@kevinjohn/adonisjs-account-kit/transaction'
+import { E_ADMISSION_APPROVAL_DISABLED } from './errors.ts'
 import type { UserBound } from './store.ts'
 import type { AdmissionDecision, AdmissionRecord, ResolvedAdmissionConfig } from './types.ts'
 
@@ -139,6 +140,6 @@ export function evaluateAdmission(
 export function requireApproval(
   config: ResolvedAdmissionConfig
 ): NonNullable<ResolvedAdmissionConfig['approval']> {
-  if (!config.approval) throw new InvalidArgumentsException('Admission approval is disabled')
+  if (!config.approval) throw new E_ADMISSION_APPROVAL_DISABLED()
   return config.approval
 }
