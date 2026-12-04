@@ -10,6 +10,9 @@
 - Bootstrap, invitation acceptance through `withInvitationEvidence` and operator approve or revoke
   delete every waiting bootstrap approval whose invitation expired or is gone, including one left
   by an acceptance without the hook.
+- A bootstrap approval attaches to an account's existing admission row when that row has no
+  decision, for example after an operator recorded invitation evidence before activation. A
+  recorded decision is still kept.
 
 ## 0.9.0 - 2026-12-02
 

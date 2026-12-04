@@ -20,6 +20,10 @@ type InvitationAccepted = (user: AccountUser, invitation: Invitation, trx: Trx) 
  * runs `next`. A throwing `next` rolls back the evidence and the account together. Evidence already
  * on the account is kept: the first invitation is the history.
  *
+ * The operator invitation issued by `admission.operator.bootstrap` attaches its waiting approval.
+ * When the account already has an admission row, the approval moves onto it only if that row has
+ * no decision; a recorded decision is kept and the waiting approval is discarded.
+ *
  * With `{ approve: true }`, also approve an account without a decision when the locked inviter
  * meets admission requirements and the approval policy allows the decision. Account Kit already
  * owns the acceptance and subject locks, so concurrent account changes can cause a PostgreSQL
@@ -71,7 +75,10 @@ export function withInvitationEvidence(
   }
 }
 
-/** Bind only the consumed operator invitation; otherwise discard stale waiting approvals. */
+/**
+ * Bind only the consumed operator invitation: its waiting approval becomes the account's row, or
+ * moves onto an existing row without a decision. Otherwise discard stale waiting approvals.
+ */
 async function claimBootstrap(
   trx: Trx,
   user: AccountUser,
@@ -81,15 +88,26 @@ async function claimBootstrap(
   now: string
 ): Promise<boolean> {
   if (invitation.scope === null && invitation.inviterId === null) {
-    const matching = trx
-      .from(admissionTable)
-      .where('bootstrap_email', invitation.email)
-      .whereNull('user_id')
-      .where('invitation_id', invitation.id)
-    if (existing) await matching.delete()
-    else if (
+    const matching = () =>
+      trx
+        .from(admissionTable)
+        .where('bootstrap_email', invitation.email)
+        .whereNull('user_id')
+        .where('invitation_id', invitation.id)
+    if (existing) {
+      const pending = existing.approval_status === null ? await matching().first() : null
+      if (pending)
+        await trx.from(admissionTable).where('user_id', user.id).update({
+          approval_status: pending.approval_status,
+          approval_actor_kind: pending.approval_actor_kind,
+          approval_actor_id: pending.approval_actor_id,
+          approval_decided_at: pending.approval_decided_at,
+          updated_at: now,
+        })
+      await matching().delete()
+    } else if (
       Number(
-        await matching.update({
+        await matching().update({
           ...evidence,
           user_id: user.id,
           bootstrap_email: null,

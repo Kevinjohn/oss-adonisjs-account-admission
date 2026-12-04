@@ -369,6 +369,68 @@ test.group('admission bootstrap', (group) => {
     assert.lengthOf(await waiting(), 1)
   })
 
+  const withRegistration = () =>
+    makeAdmission(kit, allRequirements, {
+      onInvitationAccepted: withInvitationEvidence(),
+      enabled: ['registration', 'emailVerification', 'invitations'],
+    })
+
+  // Registers the address after its bootstrap, then activates it, consuming the issued invitation.
+  async function activateAfter(
+    service: Awaited<ReturnType<typeof withRegistration>>,
+    email: string,
+    beforeActivation: (userId: number) => Promise<void>
+  ) {
+    const { account, recorder } = service
+    const user = await account.registration.register({ email, password: 'ownerPassword1' })
+    await beforeActivation(user.id as number)
+    const link = recorder.calls.findLast((call) => call.method === 'accountActivationProvision')
+    await account.emailVerification.complete({
+      token: tokenFrom(link!.args[1]),
+      password: 'ownerPassword1',
+    })
+    return user
+  }
+
+  test('activation attaches the bootstrap approval to an existing row without a decision', async ({
+    assert,
+  }) => {
+    const service = await withRegistration()
+    const { admission } = service
+    const email = 'diana.prince@example.test'
+    const issued = await admission.operator.bootstrap({ email, role: 'owner' })
+    const pending = await waiting().first()
+    const user = await activateAfter(service, email, async () => {
+      await admission.operator.grantInvitation({ email })
+    })
+    assert.lengthOf(await kit.db.from('account_invitations').where('id', issued.invitation.id), 0)
+    const row = await kit.db.from('account_admissions').where('user_id', user.id).first()
+    assert.deepEqual(
+      [row.invitation_source, row.approval_status, row.approval_actor_kind, row.approval_actor_id],
+      ['operator', 'approved', 'operator', null]
+    )
+    assert.deepEqual(row.approval_decided_at, pending.approval_decided_at)
+    assert.isTrue(await admission.isAdmitted(user.id))
+    assert.lengthOf(await waiting(), 0)
+  })
+
+  test('activation keeps an existing decision and discards the bootstrap approval', async ({
+    assert,
+  }) => {
+    const service = await withRegistration()
+    const { admission } = service
+    const email = 'zatanna.zatara@example.test'
+    await admission.operator.bootstrap({ email, role: 'owner' })
+    const user = await activateAfter(service, email, async (userId) => {
+      await admission.operator.grantInvitation({ email })
+      await writeAdmissionRow(kit, userId, { invited: true, approval: 'rejected' })
+    })
+    const record = await admission.record(user.id)
+    assert.equal(record?.approval?.status, 'rejected')
+    assert.isFalse(await admission.isAdmitted(user.id))
+    assert.lengthOf(await waiting(), 0)
+  })
+
   test('refuses a registered address, a bad role or address, and writes nothing', async ({
     assert,
   }) => {
