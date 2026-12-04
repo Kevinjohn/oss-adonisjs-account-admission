@@ -11,8 +11,9 @@ Use `admission.list({ ...actor, status, cursor, limit })` from an owner or appro
 `actor.actorId` from the host's authenticated context. The package checks the actor's admission and calls
 `authorize.list(actor, { trx })`. `status: 'pending'` lists requested accounts with no decision.
 Omit `status` for records of all states. `limit` defaults to 25 and accepts 1–100. Pass
-`nextCursor` back unchanged for the next page. A null cursor ends pagination. A page may be shorter
-than the limit if the account adapter could no longer find some accounts.
+`nextCursor` back unchanged for the next page. Only a null cursor ends pagination. A page may be
+shorter than the limit, or empty with a cursor, when the account adapter can no longer find some
+accounts: one call reads at most ten page-sized batches.
 
 Call `approve`, `reject` or `revoke` with `{ ...actor, userId }`. The service checks the actor and
 calls `authorize.decide(actor, userId, { trx })` before loading the target account. A denied actor

@@ -1,5 +1,6 @@
 import type { AccountKit } from '@kevinjohn/adonisjs-account-kit'
-import { sqlTimestamp } from '@kevinjohn/adonisjs-account-kit/transaction'
+import type { QueryClientContract } from '@adonisjs/lucid/types/database'
+import { sqlTimestamp, TransactionManager } from '@kevinjohn/adonisjs-account-kit/transaction'
 import type {
   AccountUser,
   CurrentAccount,
@@ -16,6 +17,7 @@ import {
   extractEmailDomain,
   isDomainAllowed,
   normalizeEmail,
+  readAdmissionEvidence,
   requireApproval,
 } from './domain.ts'
 import {
@@ -47,6 +49,28 @@ import type {
 } from './types.ts'
 
 const serviceByProxy = new WeakMap<AccountAdmission, AccountAdmission>()
+
+/**
+ * Run a lookup in the caller's `trx`. Without one, read the admission row from the primary, never
+ * a read replica; the users adapter decides where the account is read. On SQLite, read in a
+ * package transaction: inside another Account Kit or Admission transaction it throws at once
+ * instead of waiting for the single connection.
+ *
+ * @throws {AggregateError} On SQLite, if transaction work and cleanup fail before a commit is confirmed.
+ */
+function lookup<T>(
+  db: AdmissionDependencies['db'],
+  trx: Trx | undefined,
+  read: (users: Trx | undefined, admissions: QueryClientContract) => Promise<T>
+): Promise<T> {
+  if (trx) return read(trx, trx)
+  const primary = db.connection(undefined, { mode: 'write' })
+  // A Lucid global transaction (test suites) owns the connection: read through it, as before.
+  if (primary.isTransaction) return read(undefined, primary)
+  if (primary.dialect.name === 'better-sqlite3' || primary.dialect.name === 'sqlite3')
+    return new TransactionManager(db).run((own) => read(own, own))
+  return read(undefined, primary)
+}
 
 /** Retain the original instance for private dependency access from a proxied service method. */
 export function createAdmissionProxy(
@@ -158,41 +182,47 @@ export class AccountAdmission {
 
   /**
    * Whether the user is admitted; false for an unknown user. For `authorize` and
-   * `exportAccountData` callbacks: pass their `trx` when they have one.
+   * `exportAccountData` callbacks: pass their `trx` when they have one. Without `trx` the admission
+   * row is read from the primary; on SQLite a call inside an Account Kit or Admission transaction
+   * throws a `RuntimeException`.
    *
    * @example
    * ```ts
    * const admitted = await admission.isAdmitted(userId, trx)
    * ```
+   *
+   * @throws {RuntimeException} On SQLite, without `trx` inside an Account Kit or Admission transaction.
+   * @throws {AggregateError} On SQLite, if transaction work and cleanup fail before a commit is confirmed.
    */
   async isAdmitted(userId: UserId, trx?: Trx): Promise<boolean> {
-    const user = await this.kit.users.findById(userId, trx)
-    if (!user) return false
-    const row = await readAdmissionRow(
-      trx ?? AccountAdmission.#dependencies(this).db.connection(),
-      user.id
-    )
-    return evaluateAdmission(AccountAdmission.#dependencies(this).config, user, row).admitted
+    const { db, config } = AccountAdmission.#dependencies(this)
+    return lookup(db, trx, async (users, admissions) => {
+      const user = await this.kit.users.findById(userId, users)
+      if (!user) return false
+      return evaluateAdmission(config, user, await readAdmissionRow(admissions, user.id)).admitted
+    })
   }
 
   /**
    * The user's admission record, or null for an unknown user or one with no admission row. Pass the
-   * caller's `trx` to see its uncommitted writes. Ids reach the users adapter as given, as in
-   * `isAdmitted`.
+   * caller's `trx` to see its uncommitted writes. Ids reach the users adapter as given, and reads
+   * without `trx` behave as in `isAdmitted`.
    *
    * @example
    * ```ts
    * const record = await admission.record(userId)
    * ```
+   *
+   * @throws {RuntimeException} On SQLite, without `trx` inside an Account Kit or Admission transaction.
+   * @throws {AggregateError} On SQLite, if transaction work and cleanup fail before a commit is confirmed.
    */
   async record(userId: UserId, trx?: Trx): Promise<AdmissionRecord | null> {
-    const user = await this.kit.users.findById(userId, trx)
-    if (!user) return null
-    const row = await readAdmissionRow(
-      trx ?? AccountAdmission.#dependencies(this).db.connection(),
-      user.id
-    )
-    return row ? toAdmissionRecord(row, user.email) : null
+    return lookup(AccountAdmission.#dependencies(this).db, trx, async (users, admissions) => {
+      const user = await this.kit.users.findById(userId, users)
+      if (!user) return null
+      const row = await readAdmissionRow(admissions, user.id)
+      return row ? toAdmissionRecord(row, user.email) : null
+    })
   }
 
   /**
@@ -235,8 +265,9 @@ export class AccountAdmission {
           if (!user) throw new E_ADMISSION_INVALID_SESSION()
           let row = await readAdmissionRow(trx, user.id)
           const firstRequest = !row || row.requested_at === null
-          // A decided account has nothing for an approver to act on.
-          const undecided = !row || row.approval_status === null
+          // A decided account has nothing for an approver to act on. An incomplete stored decision
+          // is no decision, as for the gate.
+          const undecided = readAdmissionEvidence(row).approval === null
           if (firstRequest && undecided) {
             const now = sqlTimestamp(trx, DateTime.utc())
             row = await upsertAdmissionRow(trx, user.id, { requested_at: now }, now)
@@ -300,7 +331,9 @@ export class AccountAdmission {
 
   /**
    * Admission records a page at a time, after `authorize.list` allows the locked actor.
-   * A live credential is revalidated under the account lock.
+   * A live credential is revalidated under the account lock. A page omits accounts the users
+   * adapter no longer finds, and one call reads a bounded number of rows, so a page can hold fewer
+   * items than `limit`, even none, while `nextCursor` is not null. Continue until it is null.
    *
    * @example
    * ```ts
