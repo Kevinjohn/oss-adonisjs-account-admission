@@ -3,7 +3,7 @@ import type { AccountUser, Trx, UserId } from '@kevinjohn/adonisjs-account-kit/t
 import { DateTime } from 'luxon'
 import { randomUUID } from 'node:crypto'
 import { captureActorCredential } from './actor_credential.ts'
-import { evaluateAdmission, requireApproval } from './domain.ts'
+import { readAdmissionEvidence, requireApproval } from './domain.ts'
 import {
   E_ADMISSION_FORBIDDEN,
   E_ADMISSION_INVALID_TRANSITION,
@@ -16,9 +16,18 @@ import type {
   AdmissionActorInput,
   AdmissionApprovalStatus,
   AdmissionAuthorizeCallbacks,
+  AdmissionDecision,
   AdmissionDependencies,
   AdmissionRecord,
 } from './types.ts'
+
+/**
+ * The private configuration and database, with `kit` and `decide` read through the service
+ * receiver so an active test fake reaches every method.
+ */
+export interface AdmissionCallDependencies extends AdmissionDependencies {
+  decide(user: AccountUser, trx: Trx): Promise<AdmissionDecision>
+}
 
 export type AdmissionTransition = 'approve' | 'reject' | 'revoke'
 type Decided = Exclude<AdmissionApprovalStatus, 'pending'>
@@ -67,7 +76,10 @@ export function approvalDecisionValues<Transition extends AdmissionTransition>(
   }
 }
 
-/** Apply a transition to the locked subject and return the updated record. */
+/**
+ * Apply a transition to the locked subject and return the updated record. The start state is the
+ * approval the gate reads, so an incomplete stored decision counts as no decision.
+ */
 export async function applyTransition(
   trx: Trx,
   subject: AccountUser,
@@ -76,14 +88,15 @@ export async function applyTransition(
 ): Promise<AdmissionRecord> {
   const row = await readAdmissionRow(trx, subject.id)
   const now = sqlTimestamp(trx, DateTime.utc())
-  const values = approvalDecisionValues(row?.approval_status ?? null, transition, actor, now)
+  const from = readAdmissionEvidence(row).approval?.status ?? null
+  const values = approvalDecisionValues(from, transition, actor, now)
   const updated = await upsertAdmissionRow(trx, subject.id, values, now)
   return toAdmissionRecord(updated, subject.email)
 }
 
 /** The subject is locked by Account Kit or was created in its acceptance transaction. */
 export async function approveFromInvitation(
-  { kit, config }: AdmissionDependencies,
+  { kit, config, decide }: AdmissionCallDependencies,
   trx: Trx,
   subject: AccountUser,
   inviterId: UserId
@@ -93,8 +106,8 @@ export async function approveFromInvitation(
   await users.lock(trx, inviterId)
   const actor = await users.findById(inviterId, trx)
   if (!actor || String(actor.id) === String(subject.id)) return
-  const actorRow = await readAdmissionRow(trx, actor.id)
-  if (!evaluateAdmission(config, actor, actorRow).admitted) return
+  const { admitted } = await decide(actor, trx)
+  if (!admitted) return
   if ((await config.approval.authorize.decide(actor, subject.id, { trx })) !== true) return
   await applyTransition(trx, subject, 'approve', { kind: 'user', id: actor.id })
 }
@@ -106,7 +119,7 @@ export async function approveFromInvitation(
  * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
  */
 export async function decideAdmission(
-  deps: AdmissionDependencies,
+  deps: AdmissionCallDependencies,
   input: AdmissionActorInput & { userId: UserId },
   transition: AdmissionTransition
 ): Promise<AdmissionRecord> {
@@ -150,7 +163,7 @@ export async function decideAdmission(
 
 /** Check the locked actor's authority for the requested ID before loading the subject. */
 async function requireDecidingActor(
-  deps: AdmissionDependencies,
+  deps: AdmissionCallDependencies,
   { actorId, userId }: { actorId: UserId; userId: UserId },
   authorize: AdmissionAuthorizeCallbacks,
   trx: Trx
@@ -158,8 +171,8 @@ async function requireDecidingActor(
   const actor = await deps.kit.users.findById(actorId, trx)
   if (!actor) throw new E_ADMISSION_UNKNOWN_ACTOR()
   if (String(actor.id) === String(userId)) throw new E_ADMISSION_FORBIDDEN()
-  const actorRow = await readAdmissionRow(trx, actor.id)
-  if (!evaluateAdmission(deps.config, actor, actorRow).admitted) throw new E_ADMISSION_FORBIDDEN()
+  const { admitted } = await deps.decide(actor, trx)
+  if (!admitted) throw new E_ADMISSION_FORBIDDEN()
   if ((await authorize.decide(actor, userId, { trx })) !== true) throw new E_ADMISSION_FORBIDDEN()
   return actor
 }

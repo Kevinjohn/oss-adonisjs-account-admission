@@ -23,6 +23,7 @@ test.group('admission bootstrap', (group) => {
     const printed = JSON.parse(stdout().at(-1)!.message)
     assert.equal(printed.result, 'printed')
     assert.equal(printed.approval, 'approved')
+    assert.equal(printed.approvalState, 'waiting')
     assert.match(printed.url, /invitation/)
     await kernel.exec('admission:bootstrap', ['boss@example.test', '--cancel'])
     assert.deepEqual(JSON.parse(stdout().at(-1)!.message), {
@@ -31,8 +32,12 @@ test.group('admission bootstrap', (group) => {
     })
     assert.lengthOf(stdout(), 2)
     const stderr = logs().filter((entry) => entry.stream === 'stderr')
-    assert.lengthOf(stderr, 1)
+    assert.lengthOf(stderr, 2)
     assert.include(stderr[0].message, 'bearer secret')
+    assert.include(
+      stderr[1].message,
+      'The approval attaches when the account accepts this invitation through withInvitationEvidence(); otherwise run admission:approve boss@example.test.'
+    )
   })
 
   test('the command stores owner unless --role names another role', async ({ assert }) => {
@@ -119,9 +124,9 @@ test.group('admission bootstrap', (group) => {
     assert.equal(command.failure, printed.fault.name)
     assert.match(printed.url, /invitation/)
     assert.notInclude(JSON.stringify(printed.fault), 'private observer failure')
-    assert.lengthOf(diagnostics, 2)
-    assert.include(diagnostics[1].message, 'Invitation committed')
-    assert.notInclude(diagnostics[1].message, printed.url)
+    assert.lengthOf(diagnostics, 3)
+    assert.include(diagnostics[2].message, 'Invitation committed')
+    assert.notInclude(diagnostics[2].message, printed.url)
     const pending = await kit.db
       .from('account_admissions')
       .where('invitation_id', printed.id)

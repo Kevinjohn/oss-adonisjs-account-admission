@@ -22,7 +22,10 @@ All import paths below are relative to `@kevinjohn/adonisjs-account-admission`.
 | `request(input)`, `list(options)`, `approve(input)`, `reject(input)`, `revoke(input)` | [Approval operations](../guide/approval-operations.md).                                                                                                                                           |
 | `operator.*`                                                                          | [Trusted shell operations](../guide/approval-operations.md#trusted-shell).                                                                                                                        |
 
-Use the caller's transaction for reads when they must see uncommitted changes. The lookup helpers
+Use the caller's transaction for reads when they must see uncommitted changes. Without `trx`,
+`record` and `isAdmitted` read the admission row from the primary (the users adapter decides
+where the account is read); on SQLite, inside an Account Kit or Admission
+transaction, they throw instead of waiting: pass that transaction's `trx`. The lookup helpers
 do not authenticate a request. Application decision and list callbacks receive `context.trx` and
 must return exactly `true` to permit the action. Admission locks the supplied account IDs and checks actor eligibility and direct self-decisions
 before calling the decision policy with the original requested ID. It then loads the subject and
@@ -97,7 +100,11 @@ using fake = await fakeAdmission(app, {
 
 Register the Admission provider first. The default service import, class binding and alias
 share the active overrides. Calls between service methods also use overrides, so overriding
-`current` affects `require`, and overriding `decide` affects `current` and `require`. An
-`undefined` override uses the configured service member.
+`current` affects `require`. Other members read `kit` and `decide` through the service:
+overriding `decide` affects `current`, `require`, `isAdmitted` with a `trx`, and the actor
+checks of `approve`, `reject`, `revoke`, `list` and invitation approval; overriding `kit`
+affects every member that loads an account. Configuration and the database cannot be
+overridden. A getter on the overrides object is read once, at install. An `undefined`
+override uses the configured service member.
 Read members within the scope. Only one fake can be active in an application. A `using` binding
 restores the real members at scope exit, or call `fake.restore()` to restore them earlier.

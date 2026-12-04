@@ -1,14 +1,17 @@
-import { RuntimeException } from '@adonisjs/core/exceptions'
+import { InvalidArgumentsException, RuntimeException } from '@adonisjs/core/exceptions'
 import type { HttpContext } from '@adonisjs/core/http'
 import { defineConfig as defineKitConfig } from '@kevinjohn/adonisjs-account-kit'
+import { TransactionManager } from '@kevinjohn/adonisjs-account-kit/transaction'
 import type { UserId } from '@kevinjohn/adonisjs-account-kit/types'
 import { test } from '@japa/runner'
 import { defineConfig } from '../src/config.ts'
-import { E_ADMISSION_REQUIRED } from '../src/errors.ts'
+import { recordInviterApproval } from '../src/decisions.ts'
+import { E_ADMISSION_FORBIDDEN, E_ADMISSION_REQUIRED } from '../src/errors.ts'
 import AdmissionMiddleware from '../src/middleware.ts'
 import { AccountAdmission } from '../src/service.ts'
 import { fakeAdmission } from '../src/testing/main.ts'
 import type { AdmissionDecision, AdmissionGuard } from '../src/types.ts'
+import { allowDecisions } from './helpers/admission.ts'
 import { useAdmissionApp } from './helpers/admission_schema.ts'
 import { bootTestApp } from './helpers/app.ts'
 import { insertUser, makeConfig, makeUsersAdapter } from './helpers/fakes.ts'
@@ -203,6 +206,49 @@ test.group('admission test fakes', (group) => {
     )
   })
 
+  test('refuses overrides that are not own enumerable properties and accepts own arrow fields', async ({
+    assert,
+  }) => {
+    const person = await insertUser(kit, { email: 'raven.roth@example.test' })
+    const admission = await kit.app.container.make('admission')
+
+    class PrototypeOverrides {
+      async isAdmitted() {
+        return false
+      }
+    }
+    await assert.rejects(
+      () => fakeAdmission(kit.app, new PrototypeOverrides()),
+      InvalidArgumentsException,
+      /override isAdmitted must be an own enumerable property/
+    )
+    const hidden = {}
+    Object.defineProperty(hidden, 'isAdmitted', { value: async () => false, enumerable: false })
+    await assert.rejects(() => fakeAdmission(kit.app, hidden), InvalidArgumentsException)
+    assert.isTrue(await admission.isAdmitted(person.id))
+
+    class ArrowOverrides {
+      isAdmitted = async () => false
+    }
+    {
+      using fake = await fakeAdmission(kit.app, new ArrowOverrides())
+      assert.isFalse(await admission.isAdmitted(person.id))
+      fake.restore()
+      assert.isTrue(await admission.isAdmitted(person.id))
+    }
+
+    // A partial fake built on the service: the inherited members are the real ones.
+    {
+      using partial = await fakeAdmission(
+        kit.app,
+        Object.assign(Object.create(admission), { isAdmitted: async () => false })
+      )
+      assert.isFalse(await admission.isAdmitted(person.id))
+      partial.restore()
+      assert.isTrue(await admission.isAdmitted(person.id))
+    }
+  })
+
   test('rejects when the admission provider is not registered', async ({ assert }) => {
     const fixture = await bootTestApp()
     try {
@@ -241,5 +287,83 @@ test.group('admission test fakes', (group) => {
       await appA.close()
       await appB.close()
     }
+  })
+})
+
+test.group('admission test fakes across service methods', (group) => {
+  const kit = useAdmissionApp(group, {
+    admission: {
+      config: defineConfig({ approval: { required: true, authorize: allowDecisions } }),
+    },
+  })
+  group.setup(() => configureAccountKit(kit))
+  const admitted: AdmissionDecision = { admitted: true, requirements: {} }
+
+  test('a decide override reaches the actor checks of decisions, listing and invitation approval', async ({
+    assert,
+  }) => {
+    const admission = await kit.app.container.make('admission')
+    const actor = await insertUser(kit, { email: 'barbara.gordon@example.test' })
+    const subject = await insertUser(kit, { email: 'dinah.lance@example.test' })
+    const invited = await insertUser(kit, { email: 'helena.bertinelli@example.test' })
+    const input = { credential: 'trusted', actorId: actor.id } as const
+    await assert.rejects(() => admission.list(input), E_ADMISSION_FORBIDDEN)
+
+    using fake = await fakeAdmission(kit.app, { decide: async () => admitted })
+    assert.isFunction(fake.restore)
+    const approved = await admission.approve({ ...input, userId: subject.id })
+    assert.equal(approved.approval?.status, 'approved')
+    const page = await admission.list(input)
+    assert.deepEqual(
+      page.items.map((item) => item.userId),
+      [subject.id]
+    )
+    await new TransactionManager(kit.db).run((trx) =>
+      admission[recordInviterApproval](invited, trx, actor.id)
+    )
+    const invitedRecord = await admission.record(invited.id)
+    assert.equal(invitedRecord?.approval?.status, 'approved')
+    assert.isTrue(await kit.db.transaction((trx) => admission.isAdmitted(actor.id, trx)))
+  })
+
+  test('a kit override reaches the operator methods', async ({ assert }) => {
+    const admission = await kit.app.container.make('admission')
+    const person = await insertUser(kit, { email: 'zatanna.zatara@example.test' })
+    const real = admission.kit
+    const lookups: string[] = []
+    const users: typeof real.users = {
+      ...real.users,
+      findByEmail: async (email, trx) => {
+        lookups.push(email)
+        return real.users.findByEmail(email, trx)
+      },
+    }
+
+    using fake = await fakeAdmission(kit.app, {
+      kit: Object.assign(Object.create(real), { users }),
+    })
+    assert.isFunction(fake.restore)
+    const record = await admission.operator.approve({ email: person.email })
+    assert.equal(record.approval?.status, 'approved')
+    assert.deepEqual(lookups, [person.email])
+  })
+
+  test('an isAdmitted override does not change the gate or the actor checks', async ({
+    assert,
+  }) => {
+    const admission = await kit.app.container.make('admission')
+    const actor = await insertUser(kit, { email: 'selina.kyle@example.test' })
+    const subject = await insertUser(kit, { email: 'holly.robinson@example.test' })
+
+    using fake = await fakeAdmission(kit.app, { isAdmitted: async () => true })
+    assert.isFunction(fake.restore)
+    await assert.rejects(
+      () => admission.require({ userId: actor.id, revision: null }),
+      E_ADMISSION_REQUIRED
+    )
+    await assert.rejects(
+      () => admission.approve({ credential: 'trusted', actorId: actor.id, userId: subject.id }),
+      E_ADMISSION_FORBIDDEN
+    )
   })
 })

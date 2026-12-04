@@ -354,6 +354,44 @@ test.group('admission listing', (group) => {
     })
   })
 
+  test('bounds the batches one call reads and resumes from its cursor', async ({ assert }) => {
+    const actor = await insertUser(kit, { email: 'oracle@gotham.test' })
+    await writeAdmissionRow(kit, actor.id, { approval: 'approved' })
+    const people = []
+    for (let index = 0; index < 14; index++) {
+      const person = await insertUser(kit, { email: `person-${index}@gotham.test` })
+      await writeAdmissionRow(kit, person.id, { requested: true })
+      people.push(person)
+    }
+    const users = makeUsersAdapter(kit.db, kit.hash)
+    const missing = new Set(people.slice(0, 12).map(({ id }) => id))
+    let lookups = 0
+    const { admission } = await makeAdmission(kit, approvalOnly, {
+      users: {
+        ...users,
+        findById: (id, trx) => {
+          lookups++
+          return missing.has(id) ? Promise.resolve(null) : users.findById(id, trx)
+        },
+      },
+    })
+    const query = { credential: 'trusted', actorId: actor.id, status: 'pending', limit: 1 } as const
+    const first = await admission.list(query)
+    assert.deepEqual(first.items, [])
+    assert.isString(first.nextCursor)
+    // One actor lookup, then at most one per row of the ten batches.
+    assert.isAtMost(lookups, 1 + 10 * (query.limit + 1))
+
+    const seen: unknown[] = []
+    let cursor: string | null = first.nextCursor
+    while (cursor) {
+      const page = await admission.list({ ...query, cursor })
+      seen.push(...page.items.map(({ userId }) => userId))
+      cursor = page.nextCursor
+    }
+    assert.deepEqual(seen, [people[12].id, people[13].id])
+  })
+
   test('refuses to emit a continuation when the selected cursor timestamp is missing', async ({
     assert,
   }) => {

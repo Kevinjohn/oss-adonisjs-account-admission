@@ -182,7 +182,7 @@ Keep the internal module structure lean and cohesive (avoid splitting into 19 ti
 4. **Post-commit notification isolation:** `onEvent` runs **after** commit; a throwing observer never rolls back the committed row and raises `E_ADMISSION_POST_COMMIT`.
 5. **Keyset cursor pagination:** Preserve opaque `[createdAt, id]` cursor pagination and actor authorization on `list`.
 6. **Domain allowlist & confirmation rules:** Preserve exact domain normalization, email-shape validation, and confirmed-address checks.
-7. **Middleware fail-closed behavior:** Validates the guard via `kit.authentication.assertGuard(guard)`, rejects unverified accounts by default (`E_ACCOUNT_KIT_UNVERIFIED_EMAIL`), then requires admission (`E_ADMISSION_REQUIRED`).
+7. **Middleware fail-closed behavior:** Validates the guard via `kit.authentication.assertGuard(guard)`, rejects accounts that are not active (claimed) in Account Kit by default (`E_ACCOUNT_KIT_UNVERIFIED_EMAIL`), then requires admission (`E_ADMISSION_REQUIRED`).
 8. **SQLite & PostgreSQL parity:** All timestamps written/read through `@kevinjohn/adonisjs-account-kit/transaction` (`sqlTimestamp`, `readTimestamp`, `readIsoTimestamp`).
 
 ### 2.6 Tests to Port & Add

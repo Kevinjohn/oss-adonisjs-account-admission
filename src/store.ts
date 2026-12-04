@@ -1,5 +1,6 @@
 import { RuntimeException } from '@adonisjs/core/exceptions'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
+import type { ChainableContract } from '@adonisjs/lucid/types/querybuilder'
 import {
   readIsoTimestamp,
   sqlTimestamp,
@@ -8,7 +9,8 @@ import {
 import type { Trx, UserId } from '@kevinjohn/adonisjs-account-kit/types'
 import { DateTime } from 'luxon'
 import { captureActorCredential } from './actor_credential.ts'
-import { evaluateAdmission, readAdmissionEvidence, requireApproval } from './domain.ts'
+import type { AdmissionCallDependencies } from './decisions.ts'
+import { readAdmissionEvidence, requireApproval } from './domain.ts'
 import {
   E_ADMISSION_FORBIDDEN,
   E_ADMISSION_INVALID_LIST_QUERY,
@@ -17,7 +19,6 @@ import {
 import type {
   AdmissionActorInput,
   AdmissionApprovalStatus,
-  AdmissionDependencies,
   AdmissionPage,
   AdmissionRecord,
 } from './types.ts'
@@ -168,11 +169,34 @@ export async function upsertAdmissionRow(
   return (await readAdmissionRow(trx, userId))!
 }
 
+/** The most page-sized batches one `list` call reads while skipping missing accounts. */
+const MAX_LIST_BATCHES = 10
+
 const statuses: readonly AdmissionApprovalStatus[] = ['pending', 'approved', 'rejected', 'revoked']
 
 /**
+ * A complete stored decision, as `readAdmissionEvidence` reads it. Every term is true or false,
+ * never unknown, so `NOT` keeps rows whose decision columns are null.
+ */
+function whereDecided(query: ChainableContract): void {
+  query
+    .whereNotNull('approval_status')
+    .whereNotNull('approval_decided_at')
+    .whereNotNull('approval_actor_kind')
+    .where((actor) =>
+      actor
+        .where('approval_actor_kind', 'user')
+        .orWhere((operator) =>
+          operator.where('approval_actor_kind', 'operator').whereNull('approval_actor_id')
+        )
+    )
+}
+
+/**
  * Admission records ordered by creation, after `authorize.list` allows the actor. `pending` lists
- * people who asked and have no decision; omit `status` for every record.
+ * people who asked and have no decision; omit `status` for every record. A page skips accounts the
+ * users adapter no longer finds, so it can hold fewer items than `limit`, or none, while
+ * `nextCursor` is not null.
  *
  * @throws {E_ADMISSION_APPROVAL_DISABLED} If approval is disabled.
  * @throws {E_ADMISSION_INVALID_LIST_QUERY} If a filter, limit or cursor is invalid.
@@ -183,7 +207,7 @@ const statuses: readonly AdmissionApprovalStatus[] = ['pending', 'approved', 're
  * @throws Propagates other errors from the transaction or application callbacks.
  */
 export async function paginateAdmissions(
-  deps: AdmissionDependencies,
+  deps: AdmissionCallDependencies,
   input: AdmissionActorInput & {
     status?: AdmissionApprovalStatus
     cursor?: string
@@ -205,8 +229,8 @@ export async function paginateAdmissions(
     await verifyActorCredential(trx)
     const actor = await users.findById(actorId, trx)
     if (!actor) throw new E_ADMISSION_UNKNOWN_ACTOR()
-    const actorRow = await readAdmissionRow(trx, actor.id)
-    if (!evaluateAdmission(deps.config, actor, actorRow).admitted) throw new E_ADMISSION_FORBIDDEN()
+    const { admitted } = await deps.decide(actor, trx)
+    if (!admitted) throw new E_ADMISSION_FORBIDDEN()
     if ((await authorize.list(actor, { trx })) !== true) throw new E_ADMISSION_FORBIDDEN()
 
     // The cursor carries ISO 8601 UTC. Compare in the form this engine stores.
@@ -214,15 +238,15 @@ export async function paginateAdmissions(
       createdAt: sqlTimestamp(trx, DateTime.fromISO(initialPosition.createdAt, { zone: 'utc' })),
       id: initialPosition.id,
     }
-    while (true) {
+    for (let batch = 1; ; batch++) {
       const query = trx
         .from(admissionTable)
         .whereNotNull('user_id')
         .orderBy('created_at', 'asc')
         .orderBy('id', 'asc')
         .limit(limit + 1)
-      if (status === 'pending') query.whereNotNull('requested_at').whereNull('approval_status')
-      else if (status) query.where('approval_status', status)
+      if (status === 'pending') query.whereNotNull('requested_at').whereNot(whereDecided)
+      else if (status) query.where('approval_status', status).where(whereDecided)
       if (position) {
         const { createdAt, id } = position
         query.where((builder) =>
@@ -245,7 +269,10 @@ export async function paginateAdmissions(
       const createdAt = readIsoTimestamp(last.created_at)
       if (createdAt === null)
         throw new RuntimeException('Cannot paginate admissions with a missing creation timestamp')
-      if (items.length) return { items, nextCursor: encodeKeysetCursor(createdAt, last.id) }
+      // Bound the work of one call, which holds the actor lock: stop after a few batches of
+      // missing accounts and let the caller continue from the cursor.
+      if (items.length || batch === MAX_LIST_BATCHES)
+        return { items, nextCursor: encodeKeysetCursor(createdAt, last.id) }
       position = { createdAt: last.created_at, id: last.id }
     }
   })
