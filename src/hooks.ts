@@ -72,7 +72,7 @@ export function withInvitationEvidence(
       }
       // After the inviter lock: an operator decision locks its subject before sweeping, so both
       // take a user row before the waiting rows and cannot deadlock on each other.
-      await deleteStaleBootstrapApprovals(trx, now)
+      await deleteStaleBootstrapApprovals(trx)
     }
     if (next) await next(user, invitation, trx)
   }

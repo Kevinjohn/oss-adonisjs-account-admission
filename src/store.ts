@@ -114,10 +114,13 @@ export async function readBootstrapWaiting(
 }
 
 /**
- * Delete every waiting bootstrap approval whose Account Kit invitation is no longer live: expired,
- * revoked, pruned, replaced, or consumed by an acceptance that did not run the evidence hook.
+ * Delete every waiting bootstrap approval whose Account Kit invitation is no longer live: expired
+ * for over a minute, revoked, pruned, replaced, or consumed by an acceptance that did not run the
+ * evidence hook. The minute keeps the row for an acceptance that consumed the invitation just
+ * before it expired and has not claimed the row yet, and absorbs clock skew between app servers.
  */
-export async function deleteStaleBootstrapApprovals(trx: Trx, now: string): Promise<void> {
+export async function deleteStaleBootstrapApprovals(trx: Trx): Promise<void> {
+  const cutoff = sqlTimestamp(trx, DateTime.utc().minus({ minutes: 1 }))
   await trx
     .from(admissionTable)
     .whereNull('user_id')
@@ -126,7 +129,7 @@ export async function deleteStaleBootstrapApprovals(trx: Trx, now: string): Prom
         .from('account_invitations')
         .whereColumn('account_invitations.id', 'account_admissions.invitation_id')
         .whereColumn('account_invitations.email', 'account_admissions.bootstrap_email')
-        .where('expires_at', '>', now)
+        .where('expires_at', '>', cutoff)
     )
     .delete()
 }

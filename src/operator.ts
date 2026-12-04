@@ -67,7 +67,7 @@ export async function applyOperatorDecision(
         const subject = await lockSubject(deps, trx, input.email)
         const record = await applyTransition(trx, subject, transition, { kind: 'operator' })
         // Recovery path for a bootstrap whose invitation was consumed without the evidence hook.
-        await deleteStaleBootstrapApprovals(trx, sqlTimestamp(trx, DateTime.utc()))
+        await deleteStaleBootstrapApprovals(trx)
         return capture(trx, record)
       }),
     (record) => ({
@@ -149,7 +149,7 @@ export async function bootstrapOperatorInvitation(
       const now = sqlTimestamp(trx, DateTime.utc())
       // Sweep first: it locks rows in the same order as a concurrent sweep, so neither waits on
       // a row the other already holds. The delete then touches only this address's live row.
-      await deleteStaleBootstrapApprovals(trx, now)
+      await deleteStaleBootstrapApprovals(trx)
       await trx.from(admissionTable).where('bootstrap_email', email).whereNull('user_id').delete()
       await trx.table(admissionTable).insert({
         user_id: null,
