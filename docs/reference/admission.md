@@ -68,7 +68,10 @@ owns HTTP response rendering and what admission information it exposes to each c
 Admission propagates callback failures, including Kit's `E_ACCOUNT_KIT_INVALID_SESSION` when a
 credential needs fresh sign-in. Account Kit can also refuse an inactive account on routes that
 require one. `onEvent` receives an operation ID and record identifiers after commit. Use it for follow-up work such as
-notifications. An observer failure leaves the committed write in place.
+notifications. An observer failure leaves the committed write in place. Each committed operation
+makes at most one `onEvent` call, and calls from separate operations can finish in any order.
+Decision notifications carry the stored `actorId` and the record's `decidedAt`: order decisions
+for one user by `decidedAt`, or re-read the record.
 
 `E_ADMISSION_POST_COMMIT.cause` is a tagged object. Its `kind` is `transaction`, `observer`,
 or `transaction_and_observer`. The corresponding `transaction` and `observer` fields retain

@@ -96,14 +96,20 @@ export interface AdmissionDomainConfig {
   includeSubdomains?: boolean
 }
 
-/** An admission notification passed to `onEvent` after commit. Carries ids only. */
+/**
+ * An admission notification passed to `onEvent` after commit. Carries ids only. Each committed
+ * operation makes at most one `onEvent` call. Calls from separate operations can finish in any
+ * order: order decisions for one user by `decidedAt`, or re-read the record.
+ */
 export type AdmissionNotification =
   | { type: 'admission.requested'; userId: UserId; operationId: string }
   | {
       type: 'admission.approved' | 'admission.rejected' | 'admission.revoked'
       userId: UserId
-      /** Null when an operator command decided. */
+      /** The stored approver id, as on the record. Null when an operator command decided. */
       actorId: UserId | null
+      /** When the decision was recorded, as an ISO 8601 string; the record's `decidedAt`. */
+      decidedAt: string
       operationId: string
       source?: 'operator'
     }
@@ -142,7 +148,11 @@ export interface AdmissionConfig {
   approval?: { required: true; authorize: AdmissionAuthorizeCallbacks }
   /** Builds the middleware guard when the configuration resolves. */
   guard?: (app: ApplicationService) => AdmissionGuard | Promise<AdmissionGuard>
-  /** Receives admission notifications after commit. */
+  /**
+   * Receives admission notifications after commit, at most one call per committed operation.
+   * Calls from separate operations can finish in any order: order decisions by `decidedAt`, or
+   * re-read the record.
+   */
   onEvent?: (notification: AdmissionNotification) => Promise<void>
 }
 

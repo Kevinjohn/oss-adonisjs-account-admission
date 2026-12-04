@@ -7,6 +7,9 @@
   `E_ADMISSION_UNVERIFIED_EMAIL`, subclasses of Account Kit's `E_ACCOUNT_KIT_INVALID_SESSION` and
   `E_ACCOUNT_KIT_UNVERIFIED_EMAIL`. Code, status and Kit `instanceof` checks are unchanged; the
   error `name` and constructor are Admission's. A credential Kit refuses still throws Kit's error.
+- Decision notifications carry `decidedAt`, the record's decision time, and `actorId` is the
+  stored approver id rather than the caller's input. Notifications from separate operations can
+  finish in any order: order decisions by `decidedAt`, or re-read the record.
 
 ## 0.9.0 - 2026-12-02
 

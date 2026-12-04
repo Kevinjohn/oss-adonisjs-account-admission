@@ -2,6 +2,7 @@ import { RuntimeException } from '@adonisjs/core/exceptions'
 import { E_ACCOUNT_KIT_POST_COMMIT } from '@kevinjohn/adonisjs-account-kit/errors'
 import { TransactionManager } from '@kevinjohn/adonisjs-account-kit/transaction'
 import { test } from '@japa/runner'
+import { Settings } from 'luxon'
 import type { AdmissionNotification } from '../src/types.ts'
 import { E_ADMISSION_POST_COMMIT } from '../src/errors.ts'
 import { withAdmissionEvent } from '../src/events.ts'
@@ -9,6 +10,7 @@ import { useAdmissionApp } from './helpers/admission_schema.ts'
 import { allRequirements, makeAdmission, writeAdmissionRow } from './helpers/admission.ts'
 import { insertUser } from './helpers/fakes.ts'
 import { locksRows } from './helpers/dialect.ts'
+import { createBarrier } from './helpers/lock_coordination.ts'
 
 test.group('admission events', (group) => {
   const kit = useAdmissionApp(group)
@@ -58,12 +60,92 @@ test.group('admission events', (group) => {
       events.map((event) => event.type),
       ['admission.requested', 'admission.invitation_granted', 'admission.approved']
     )
-    const allowed = ['type', 'userId', 'actorId', 'operationId', 'source']
+    const allowed = ['type', 'userId', 'actorId', 'decidedAt', 'operationId', 'source']
     for (const event of events) {
       assert.includeMembers(allowed, Object.keys(event))
       assert.match(event.operationId, /^[0-9a-f-]{36}$/)
     }
     assert.lengthOf(new Set(events.map((event) => event.operationId)), 3)
+  })
+
+  test('a decision carries the stored actor id and the record decision time', async ({
+    assert,
+  }) => {
+    const events: AdmissionNotification[] = []
+    const { admission } = await makeAdmission(kit, {
+      ...allRequirements,
+      onEvent: async (event) => void events.push(event),
+    })
+    const actor = await insertUser(kit, { email: 'oracle@example.test' })
+    await writeAdmissionRow(kit, actor.id, { invited: true, approval: 'approved' })
+    const person = await insertUser(kit)
+    // The host passes the approver id as a string; the record stores the account's own id.
+    const record = await admission.approve({
+      credential: 'trusted',
+      actorId: String(actor.id),
+      userId: person.id,
+    })
+    const operator = await admission.operator.revoke({ email: person.email })
+    assert.deepEqual(events, [
+      {
+        type: 'admission.approved',
+        userId: person.id,
+        actorId: actor.id,
+        decidedAt: record.approval!.decidedAt,
+        operationId: (events[0] as { operationId: string }).operationId,
+      },
+      {
+        type: 'admission.revoked',
+        userId: person.id,
+        actorId: null,
+        decidedAt: operator.approval!.decidedAt,
+        operationId: (events[1] as { operationId: string }).operationId,
+        source: 'operator',
+      },
+    ])
+  })
+
+  test('decision time orders notifications that finish out of order', async ({ assert }) => {
+    const held = createBarrier('approved observer')
+    const release = createBarrier('release')
+    const finished: AdmissionNotification[] = []
+    const { admission } = await makeAdmission(kit, {
+      ...allRequirements,
+      onEvent: async (event) => {
+        if (event.type === 'admission.approved') {
+          held.signal()
+          await release.promise
+        }
+        finished.push(event)
+      },
+    })
+    const actor = await insertUser(kit, { email: 'huntress@example.test' })
+    await writeAdmissionRow(kit, actor.id, { invited: true, approval: 'approved' })
+    const person = await insertUser(kit)
+    const input = { credential: 'trusted', actorId: actor.id, userId: person.id } as const
+    const originalClock = Settings.now
+    let clock = Math.floor(Date.now() / 1000) * 1000
+    Settings.now = () => clock
+    try {
+      const approving = admission.approve(input)
+      held.observe(approving)
+      await held.promise
+      clock += 2_000
+      await admission.revoke(input)
+      release.signal()
+      await approving
+    } finally {
+      Settings.now = originalClock
+    }
+    assert.deepEqual(
+      finished.map((event) => event.type),
+      ['admission.revoked', 'admission.approved']
+    )
+    const decidedAt = (type: string) => {
+      const event = finished.find((candidate) => candidate.type === type)
+      return Date.parse((event as { decidedAt: string }).decidedAt)
+    }
+    assert.isAbove(decidedAt('admission.revoked'), decidedAt('admission.approved'))
   })
 
   test('a failing hook leaves each change committed', async ({ assert }) => {

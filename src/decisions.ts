@@ -141,7 +141,9 @@ export async function decideAdmission(
     (record) => ({
       type: `admission.${approvalStatusByTransition[transition]}`,
       userId: record.userId,
-      actorId,
+      // The stored id, not the caller's input, which may differ in type.
+      actorId: record.approval!.actorId,
+      decidedAt: record.approval!.decidedAt,
       operationId,
     })
   )
