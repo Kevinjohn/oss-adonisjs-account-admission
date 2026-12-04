@@ -37,7 +37,7 @@ flowchart TD
   C --> D["Confirm matching waiting row after commit"]
   D -->|Matching row| R["Return OperatorInviteResult"]
   R -->|Ace entry| E["writeBootstrapResult prints result, warning if a URL is present"]
-  D -->|No matching row| X["Throw E_ADMISSION_CONFLICT before printing the URL"]
+  D -->|No matching row| X["Throw E_ADMISSION_BOOTSTRAP_APPROVAL_CHANGED before printing the URL"]
   E -->|Follow-up fault| Y["Report committed issuance and exit nonzero"]
 ```
 

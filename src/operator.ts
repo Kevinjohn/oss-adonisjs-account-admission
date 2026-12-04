@@ -11,7 +11,8 @@ import {
 } from './decisions.ts'
 import { normalizeEmail, readAdmissionEvidence, requireApproval, requireEmail } from './domain.ts'
 import {
-  E_ADMISSION_CONFLICT,
+  E_ADMISSION_BOOTSTRAP_APPROVAL_CHANGED,
+  E_ADMISSION_INVITATION_ALREADY_RECORDED,
   E_ADMISSION_INVITATION_DISABLED,
   E_ADMISSION_USER_NOT_FOUND,
 } from './errors.ts'
@@ -100,10 +101,7 @@ export async function grantOperatorInvitation(
         const subject = await lockSubject(deps, trx, input.email)
         const existing = await readAdmissionRow(trx, subject.id)
         if (readAdmissionEvidence(existing).invitation)
-          throw new E_ADMISSION_CONFLICT(
-            'invitation_already_recorded',
-            'Invitation evidence is already recorded'
-          )
+          throw new E_ADMISSION_INVITATION_ALREADY_RECORDED()
         const now = sqlTimestamp(trx, DateTime.utc())
         const row = await upsertAdmissionRow(
           trx,
@@ -167,9 +165,7 @@ export async function bootstrapOperatorInvitation(
     issued.invitation.id
   )
   if (!pending)
-    throw new E_ADMISSION_CONFLICT(
-      'bootstrap_approval_changed',
-      'Bootstrap approval was replaced or cancelled. Run bootstrap again.',
+    throw new E_ADMISSION_BOOTSTRAP_APPROVAL_CHANGED(
       issued.fault === undefined ? undefined : { cause: issued.fault }
     )
   return issued

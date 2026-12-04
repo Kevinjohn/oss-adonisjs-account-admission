@@ -5,8 +5,8 @@ import { randomUUID } from 'node:crypto'
 import { captureActorCredential } from './actor_credential.ts'
 import { evaluateAdmission, requireApproval } from './domain.ts'
 import {
-  E_ADMISSION_CONFLICT,
   E_ADMISSION_FORBIDDEN,
+  E_ADMISSION_INVALID_TRANSITION,
   E_ADMISSION_UNKNOWN_ACTOR,
   E_ADMISSION_USER_NOT_FOUND,
 } from './errors.ts'
@@ -36,14 +36,13 @@ const allowedFrom: Record<AdmissionTransition, ReadonlyArray<Decided | null>> = 
   revoke: ['approved'],
 }
 
-/** The new status, or `E_ADMISSION_CONFLICT` when the transition is not allowed from `from`. */
+/** The new status, or `E_ADMISSION_INVALID_TRANSITION` when the transition is not allowed from `from`. */
 export function resolveNextApprovalStatus<Transition extends AdmissionTransition>(
   from: Decided | null,
   transition: Transition
 ): (typeof approvalStatusByTransition)[Transition] {
   if (!allowedFrom[transition].includes(from))
-    throw new E_ADMISSION_CONFLICT(
-      'invalid_transition',
+    throw new E_ADMISSION_INVALID_TRANSITION(
       `Cannot ${transition} an account whose approval is ${from ?? 'pending'}`
     )
   return approvalStatusByTransition[transition]

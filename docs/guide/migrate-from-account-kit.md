@@ -26,16 +26,16 @@ Upgrade Account Kit and Account Admission together using the pair in
    in Account Kit's configuration if the host uses the relevant lifecycle hooks.
 5. Update operations and exception handling using the mapping below.
 
-| Bundled interface                                              | Standalone interface                                            |
-| -------------------------------------------------------------- | --------------------------------------------------------------- |
-| `account_kit.admission` container binding                      | `admission` or `AccountAdmission`                               |
-| `account-kit:admission:install`                                | `node ace configure @kevinjohn/adonisjs-account-admission`      |
-| `account-kit:admission:<action>`                               | `admission:<action>`                                            |
-| `E_ACCOUNT_KIT_ADMISSION_REQUIRED`                             | `E_ADMISSION_REQUIRED`                                          |
-| `E_ACCOUNT_KIT_AUTHORIZATION` from admission list or decisions | `E_ADMISSION_FORBIDDEN`                                         |
-| `E_ACCOUNT_KIT_ADMISSION_DECISION`                             | `E_ADMISSION_CONFLICT`                                          |
-| `E_ACCOUNT_KIT_BOOTSTRAP_APPROVAL_CHANGED`                     | `E_ADMISSION_CONFLICT` with reason `bootstrap_approval_changed` |
-| Admission observer failure after commit                        | `E_ADMISSION_POST_COMMIT`                                       |
+| Bundled interface                                              | Standalone interface                                       |
+| -------------------------------------------------------------- | ---------------------------------------------------------- |
+| `account_kit.admission` container binding                      | `admission` or `AccountAdmission`                          |
+| `account-kit:admission:install`                                | `node ace configure @kevinjohn/adonisjs-account-admission` |
+| `account-kit:admission:<action>`                               | `admission:<action>`                                       |
+| `E_ACCOUNT_KIT_ADMISSION_REQUIRED`                             | `E_ADMISSION_REQUIRED`                                     |
+| `E_ACCOUNT_KIT_AUTHORIZATION` from admission list or decisions | `E_ADMISSION_FORBIDDEN`                                    |
+| `E_ACCOUNT_KIT_ADMISSION_DECISION`                             | `E_ADMISSION_INVALID_TRANSITION`                           |
+| `E_ACCOUNT_KIT_BOOTSTRAP_APPROVAL_CHANGED`                     | `E_ADMISSION_BOOTSTRAP_APPROVAL_CHANGED`                   |
+| Admission observer failure after commit                        | `E_ADMISSION_POST_COMMIT`                                  |
 
 Account Kit still owns authentication and credential exceptions. Review the migrated config and
 registry, then check that a pending account can read its status and that a protected route still

@@ -52,17 +52,19 @@ for a queue listing example and configured service imports.
 Match package exceptions using `errors` from the root or named imports from `/errors`. The host
 owns HTTP response rendering and what admission information it exposes to each caller.
 
-| Exception                         | Status | Meaning and recovery                                                                                                                                     |
-| --------------------------------- | -----: | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `E_ADMISSION_REQUIRED`            |    403 | An admission rule failed. The exception carries the decision for the current account.                                                                    |
-| `E_ADMISSION_FORBIDDEN`           |    403 | The application actor could not list or decide.                                                                                                          |
-| `E_ADMISSION_USER_NOT_FOUND`      |    404 | The requested subject account does not exist.                                                                                                            |
-| `E_ADMISSION_UNKNOWN_ACTOR`       |    422 | The deciding or listing actor does not exist.                                                                                                            |
-| `E_ADMISSION_INVALID_LIST_QUERY`  |    422 | A listing status filter, page limit or cursor is invalid.                                                                                                |
-| `E_ADMISSION_INVITATION_DISABLED` |    500 | The operator attempted to record invitation evidence when it is disabled. See [trusted shell operations](../guide/approval-operations.md#trusted-shell). |
-| `E_ADMISSION_APPROVAL_DISABLED`   |    500 | An approval operation ran when approval is disabled. Its `code` is `E_INVALID_ARGUMENTS_EXCEPTION`.                                                      |
-| `E_ADMISSION_CONFLICT`            |    409 | See `reason` for invalid transition, existing evidence, or changed bootstrap approval.                                                                   |
-| `E_ADMISSION_POST_COMMIT`         |    500 | The record changed before an observer or other follow-up failed. Inspect stored state before retrying.                                                   |
+| Exception                                 | Status | Meaning and recovery                                                                                                                                     |
+| ----------------------------------------- | -----: | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `E_ADMISSION_REQUIRED`                    |    403 | An admission rule failed. The exception carries the decision for the current account.                                                                    |
+| `E_ADMISSION_FORBIDDEN`                   |    403 | The application actor could not list or decide.                                                                                                          |
+| `E_ADMISSION_USER_NOT_FOUND`              |    404 | The requested subject account does not exist.                                                                                                            |
+| `E_ADMISSION_UNKNOWN_ACTOR`               |    422 | The deciding or listing actor does not exist.                                                                                                            |
+| `E_ADMISSION_INVALID_LIST_QUERY`          |    422 | A listing status filter, page limit or cursor is invalid.                                                                                                |
+| `E_ADMISSION_INVITATION_DISABLED`         |    500 | The operator attempted to record invitation evidence when it is disabled. See [trusted shell operations](../guide/approval-operations.md#trusted-shell). |
+| `E_ADMISSION_APPROVAL_DISABLED`           |    500 | An approval operation ran when approval is disabled. Its `code` is `E_INVALID_ARGUMENTS_EXCEPTION`.                                                      |
+| `E_ADMISSION_INVALID_TRANSITION`          |    409 | The decision is not allowed from the current approval status. Read the record before deciding again.                                                     |
+| `E_ADMISSION_INVITATION_ALREADY_RECORDED` |    409 | The account already has invitation evidence.                                                                                                             |
+| `E_ADMISSION_BOOTSTRAP_APPROVAL_CHANGED`  |    409 | The bootstrap approval was replaced or cancelled after its invitation was issued. Run bootstrap again. A committed follow-up fault is its `cause`.       |
+| `E_ADMISSION_POST_COMMIT`                 |    500 | The record changed before an observer or other follow-up failed. Inspect stored state before retrying.                                                   |
 
 Admission propagates callback failures, including Kit's `E_ACCOUNT_KIT_INVALID_SESSION` when a
 credential needs fresh sign-in. Account Kit can also refuse an inactive account on routes that

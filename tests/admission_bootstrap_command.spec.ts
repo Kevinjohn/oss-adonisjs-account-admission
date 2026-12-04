@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import BootstrapAdmission from '../commands/bootstrap.ts'
-import { E_ADMISSION_CONFLICT } from '../src/errors.ts'
+import { E_ADMISSION_BOOTSTRAP_APPROVAL_CHANGED, E_ADMISSION_CONFLICT } from '../src/errors.ts'
 import { withInvitationEvidence } from '../src/hooks.ts'
 import { aceKernel } from './helpers/ace_kernel.ts'
 import { useAdmissionApp } from './helpers/admission_schema.ts'
@@ -82,16 +82,18 @@ test.group('admission bootstrap', (group) => {
 
     assert.isTrue(cancelled)
     assert.isString(url)
+    assert.instanceOf(command.error, E_ADMISSION_BOOTSTRAP_APPROVAL_CHANGED)
     assert.instanceOf(command.error, E_ADMISSION_CONFLICT)
-    assert.equal(command.error.code, 'E_ADMISSION_CONFLICT')
+    assert.equal(command.error.code, 'E_ADMISSION_BOOTSTRAP_APPROVAL_CHANGED')
     assert.equal(command.error.status, 409)
-    assert.equal(command.failure, 'E_ADMISSION_CONFLICT')
+    assert.equal(command.error.reason, 'bootstrap_approval_changed')
+    assert.equal(command.failure, 'E_ADMISSION_BOOTSTRAP_APPROVAL_CHANGED')
     assert.equal(command.exitCode, 1)
     assert.lengthOf(logs(), 1)
     assert.equal(logs()[0].stream, 'stderr')
     assert.include(
       logs()[0].message,
-      'Bootstrap approval was replaced or cancelled. Run bootstrap again.'
+      'E_ADMISSION_BOOTSTRAP_APPROVAL_CHANGED: Bootstrap approval was replaced or cancelled. Run bootstrap again.'
     )
     assert.notInclude(logs()[0].message, tokenFrom(url))
   })

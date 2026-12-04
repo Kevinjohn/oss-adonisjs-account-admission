@@ -75,7 +75,7 @@ Revoking approval affects later admission checks and preserves the account's exi
 | Revoke  | Approved                     | Revoked  |
 
 Pending means no decision has been recorded. An invalid transition raises
-`E_ADMISSION_CONFLICT`. Neither approving an account nor operator bootstrap satisfies any other
+`E_ADMISSION_INVALID_TRANSITION`. Neither approving an account nor operator bootstrap satisfies any other
 configured requirement by itself.
 
 ## Trusted shell

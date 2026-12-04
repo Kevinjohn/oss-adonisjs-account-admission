@@ -1,8 +1,8 @@
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { test } from '@japa/runner'
 import {
-  E_ADMISSION_CONFLICT,
   E_ADMISSION_FORBIDDEN,
+  E_ADMISSION_INVALID_TRANSITION,
   E_ADMISSION_POST_COMMIT,
   E_ADMISSION_UNKNOWN_ACTOR,
   E_ADMISSION_USER_NOT_FOUND,
@@ -52,17 +52,17 @@ test.group('admission decisions', (group) => {
     assert.equal(approved.approval?.status, 'approved')
     assert.equal(approved.approval?.actorId, actor.id)
     assert.equal(approved.email, 'subject@example.test')
-    await assert.rejects(() => admission.approve(input), E_ADMISSION_CONFLICT)
-    await assert.rejects(() => admission.reject(input), E_ADMISSION_CONFLICT)
+    await assert.rejects(() => admission.approve(input), E_ADMISSION_INVALID_TRANSITION)
+    await assert.rejects(() => admission.reject(input), E_ADMISSION_INVALID_TRANSITION)
     const revoked = await admission.revoke(input)
     assert.equal(revoked.approval?.status, 'revoked')
-    await assert.rejects(() => admission.revoke(input), E_ADMISSION_CONFLICT)
+    await assert.rejects(() => admission.revoke(input), E_ADMISSION_INVALID_TRANSITION)
     const restored = await admission.approve(input)
     assert.equal(restored.approval?.status, 'approved')
 
     const fresh = await insertUser(kit, { email: 'fresh@example.test' })
     const freshInput = { ...input, userId: fresh.id }
-    await assert.rejects(() => admission.revoke(freshInput), E_ADMISSION_CONFLICT)
+    await assert.rejects(() => admission.revoke(freshInput), E_ADMISSION_INVALID_TRANSITION)
     const rejected = await admission.reject(freshInput)
     assert.equal(rejected.approval?.status, 'rejected')
     assert.deepEqual(
@@ -519,7 +519,8 @@ test.group('admission decisions', (group) => {
       ])
       const won = results.filter((result) => result.status === 'fulfilled')
       for (const result of results)
-        if (result.status === 'rejected') assert.instanceOf(result.reason, E_ADMISSION_CONFLICT)
+        if (result.status === 'rejected')
+          assert.instanceOf(result.reason, E_ADMISSION_INVALID_TRANSITION)
       assert.lengthOf(await kit.db.from('account_admissions').where('user_id', subject.id), 1)
       const final = await status(subject)
       if (left === right) {

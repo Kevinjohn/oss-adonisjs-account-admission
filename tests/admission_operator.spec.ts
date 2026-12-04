@@ -1,6 +1,11 @@
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { test } from '@japa/runner'
-import { E_ADMISSION_CONFLICT, E_ADMISSION_USER_NOT_FOUND } from '../src/errors.ts'
+import {
+  E_ADMISSION_CONFLICT,
+  E_ADMISSION_INVALID_TRANSITION,
+  E_ADMISSION_INVITATION_ALREADY_RECORDED,
+  E_ADMISSION_USER_NOT_FOUND,
+} from '../src/errors.ts'
 import type { AdmissionNotification } from '../src/types.ts'
 import { useAdmissionApp } from './helpers/admission_schema.ts'
 import { allRequirements, makeAdmission } from './helpers/admission.ts'
@@ -23,7 +28,7 @@ test.group('admission operator', (group) => {
     assert.equal(approved.approval?.status, 'approved')
     await assert.rejects(
       () => admission.operator.approve({ email: person.email }),
-      E_ADMISSION_CONFLICT
+      E_ADMISSION_INVALID_TRANSITION
     )
     assert.equal(
       // eslint-disable-next-line @unicorn/no-await-expression-member -- Assert the result at the call site.
@@ -32,7 +37,7 @@ test.group('admission operator', (group) => {
     )
     await assert.rejects(
       () => admission.operator.revoke({ email: person.email }),
-      E_ADMISSION_CONFLICT
+      E_ADMISSION_INVALID_TRANSITION
     )
     assert.deepEqual(events, [
       {
@@ -92,7 +97,7 @@ test.group('admission operator', (group) => {
     )
     await assert.rejects(
       () => admission.operator.grantInvitation({ email: person.email }),
-      E_ADMISSION_CONFLICT
+      E_ADMISSION_INVITATION_ALREADY_RECORDED
     )
     assert.deepEqual(
       events.map((event) => [event.type, event.userId, 'source' in event ? event.source : null]),
@@ -152,10 +157,14 @@ test.group('admission operator', (group) => {
       events.map((event) => [event.type, event.userId, 'source' in event ? event.source : null]),
       [['admission.invitation_granted', person.id, 'operator']]
     )
-    await assert.rejects(
-      () => admission.operator.grantInvitation({ email: person.email }),
-      E_ADMISSION_CONFLICT
-    )
+    const duplicate = await admission.operator
+      .grantInvitation({ email: person.email })
+      .catch((error: unknown) => error)
+    assert.instanceOf(duplicate, E_ADMISSION_INVITATION_ALREADY_RECORDED)
+    assert.instanceOf(duplicate, E_ADMISSION_CONFLICT)
+    assert.propertyVal(duplicate, 'code', 'E_ADMISSION_INVITATION_ALREADY_RECORDED')
+    assert.propertyVal(duplicate, 'status', 409)
+    assert.propertyVal(duplicate, 'reason', 'invitation_already_recorded')
   })
 
   test('refusals arrive as rejected promises, not synchronous throws', async ({ assert }) => {
