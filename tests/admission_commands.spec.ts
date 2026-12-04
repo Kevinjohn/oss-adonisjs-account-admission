@@ -1,5 +1,6 @@
 import { test } from '@japa/runner'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
+import { E_ACCOUNT_KIT_INVALID_TOKEN } from '@kevinjohn/adonisjs-account-kit/errors'
 import * as coreCommands from '../commands/main.ts'
 import ApproveAdmission from '../commands/approve.ts'
 import RevokeAdmission from '../commands/revoke.ts'
@@ -158,8 +159,10 @@ test.group('admission runtime commands', (group) => {
     const failure = Object.assign(new Error('connect postgres://admin:hunter2@db.internal'), {
       name: 'ConnectionError',
     })
+    const kitFailure = new E_ACCOUNT_KIT_INVALID_TOKEN()
+    const failures: unknown[] = [failure, kitFailure]
     Object.defineProperty(admission, 'operator', {
-      value: { approve: async () => Promise.reject(failure) },
+      value: { approve: async () => Promise.reject(failures.shift()) },
     })
     kit.app.container.bindValue('admission', admission)
     const { kernel, logs } = aceKernel(kit, [ApproveAdmission])
@@ -175,6 +178,15 @@ test.group('admission runtime commands', (group) => {
       'E_ADMISSION_OPERATOR: Operator command failed (ConnectionError)'
     )
     assert.notInclude(logs()[0].message, 'hunter2')
+
+    const kitCommand = await kernel.exec<typeof ApproveAdmission>('admission:approve', [
+      'person@example.test',
+    ])
+    assert.equal(kitCommand.failure, 'E_ACCOUNT_KIT_INVALID_TOKEN')
+    assert.include(
+      logs()[1].message,
+      `E_ACCOUNT_KIT_INVALID_TOKEN: Operator command failed (${kitFailure.name})`
+    )
   })
 
   test('completion leaves an unset exit code and diagnostic alone', async ({ assert }) => {

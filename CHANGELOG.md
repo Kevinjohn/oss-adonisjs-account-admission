@@ -5,7 +5,7 @@
 - Approval operations on an installation without approval throw `E_ADMISSION_APPROVAL_DISABLED`,
   an `InvalidArgumentsException` that keeps the `E_INVALID_ARGUMENTS_EXCEPTION` code.
 - Operator commands name the real cause on stderr: disabled approval names `config/admission.ts`,
-  a conflict prints its own message, and any other failure prints its error name. The
+  a conflict prints its own message, and any other failure prints its code and error name. The
   invitation-disabled line offers `admission:approve` only when approval is enabled.
 - Bootstrap, invitation acceptance through `withInvitationEvidence` and operator approve or revoke
   delete every waiting bootstrap approval whose invitation expired or is gone, including one left

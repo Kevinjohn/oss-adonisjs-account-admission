@@ -47,7 +47,7 @@ function failureLine(error: unknown, code: string): string {
   if (error instanceof E_ADMISSION_CONFLICT) return `${code}: ${error.message}`
   if (Object.hasOwn(failureMessages, code)) return `${code}: ${failureMessages[code]}`
   const name = error instanceof Error ? ` (${error.name})` : ''
-  return `E_ADMISSION_OPERATOR: Operator command failed${name}`
+  return `${code}: Operator command failed${name}`
 }
 
 /**

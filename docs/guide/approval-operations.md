@@ -96,7 +96,8 @@ when `invitation` is omitted, it exits non-zero with `E_ADMISSION_INVITATION_DIS
 operators to `config/admission.ts`, or to `admission:approve` when approval is enabled. Without
 approval, approve, revoke and bootstrap exit non-zero with a line stating that approval is
 disabled in `config/admission.ts`. A conflict prints the conflict's own message. Any other
-failure prints only its error name: the underlying message can hold a secret such as a link.
+failure prints only its code and error name: the underlying message can hold a secret such as a
+link.
 
 Bootstrap prints a secret invitation link. Share it through a trusted channel. A later bootstrap
 replaces the pending pair. With the [invitation acceptance hook](rules-and-routes.md#record-evidence-and-clean-up-on-deletion)
