@@ -1,5 +1,11 @@
 import { Exception, InvalidArgumentsException } from '@adonisjs/core/exceptions'
-import type { AdmissionConflictReason, AdmissionDecision } from './types.ts'
+import type {
+  AdmissionConflictReason,
+  AdmissionDecision,
+  AdmissionPostCommitCause,
+} from './types.ts'
+
+export type { AdmissionPostCommitCause } from './types.ts'
 
 class AdmissionException extends Exception {
   static code = 'E_ADMISSION'
@@ -66,12 +72,6 @@ class AdmissionInvitationDisabledException extends InvalidArgumentsException {
     super(AdmissionInvitationDisabledException.message)
   }
 }
-
-/** Failures observed after an admission transaction committed. */
-export type AdmissionPostCommitCause =
-  | { kind: 'transaction'; transaction: unknown }
-  | { kind: 'observer'; observer: unknown }
-  | { kind: 'transaction_and_observer'; transaction: unknown; observer: unknown }
 
 class AdmissionPostCommitException extends AdmissionException {
   static code = 'E_ADMISSION_POST_COMMIT'

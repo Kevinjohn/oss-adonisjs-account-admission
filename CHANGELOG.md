@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `AdmissionPostCommitCause` is exported from `/types`. The `/errors` export remains.
+
 ## 0.9.0 - 2026-12-02
 
 - Use `defineCommands({ exclude })` from `@kevinjohn/adonisjs-account-admission/define_commands`

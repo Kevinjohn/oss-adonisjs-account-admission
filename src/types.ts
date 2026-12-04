@@ -114,6 +114,12 @@ export type AdmissionNotification =
       source: 'operator'
     }
 
+/** Failures observed after an admission transaction committed; `E_ADMISSION_POST_COMMIT.cause`. */
+export type AdmissionPostCommitCause =
+  | { kind: 'transaction'; transaction: unknown }
+  | { kind: 'observer'; observer: unknown }
+  | { kind: 'transaction_and_observer'; transaction: unknown; observer: unknown }
+
 /** Authenticates the request and returns the credential input checked by Account Kit. */
 export interface AdmissionGuard {
   name: string

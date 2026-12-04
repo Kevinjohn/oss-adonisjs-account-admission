@@ -6,6 +6,7 @@ import type { Trx, UserId } from '@kevinjohn/adonisjs-account-kit/types'
 import type * as Root from '@kevinjohn/adonisjs-account-admission'
 import type { AdmissionCommandName } from '@kevinjohn/adonisjs-account-admission/commands'
 import type * as DefineCommands from '@kevinjohn/adonisjs-account-admission/define_commands'
+import type * as Errors from '@kevinjohn/adonisjs-account-admission/errors'
 import type * as Testing from '@kevinjohn/adonisjs-account-admission/testing'
 import type * as Types from '@kevinjohn/adonisjs-account-admission/types'
 import { bootTestApp } from './helpers/app.ts'
@@ -56,6 +57,7 @@ if (process.env.TEST_BUILT_EXPORTS === '1')
       ConstructorParameters<typeof errors.E_ADMISSION_INVITATION_DISABLED>
     >().toEqualTypeOf<[]>()
     expectTypeOf<Root.AdmissionConfig>().toEqualTypeOf<Types.AdmissionConfig>()
+    expectTypeOf<Types.AdmissionPostCommitCause>().toEqualTypeOf<Errors.AdmissionPostCommitCause>()
     expectTypeOf<Root.AdmissionDecision>().toEqualTypeOf<Types.AdmissionDecision>()
     expectTypeOf<Root.AdmissionActorInput>().toEqualTypeOf<Types.AdmissionActorInput>()
     expectTypeOf<Root.AdmissionInvitationEvidenceOptions>().toEqualTypeOf<Types.AdmissionInvitationEvidenceOptions>()
