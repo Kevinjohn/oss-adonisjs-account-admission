@@ -10,6 +10,8 @@
 - Decision notifications carry `decidedAt`, the record's decision time, and `actorId` is the
   stored approver id rather than the caller's input. Notifications from separate operations can
   finish in any order: order decisions by `decidedAt`, or re-read the record.
+- When `onEvent` throws, `E_ADMISSION_POST_COMMIT.cause.notification` holds the undelivered
+  notification so the caller can redeliver it. A retried operation does not notify again.
 
 ## 0.9.0 - 2026-12-02
 

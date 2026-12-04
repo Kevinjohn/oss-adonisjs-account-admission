@@ -150,11 +150,13 @@ test.group('admission events', (group) => {
 
   test('a failing hook leaves each change committed', async ({ assert }) => {
     const observer = new Error('hook down')
+    const received: AdmissionNotification[] = []
     const { admission } = await makeAdmission(
       kit,
       {
         ...allRequirements,
-        onEvent: async () => {
+        onEvent: async (event) => {
+          received.push(event)
           throw observer
         },
       },
@@ -166,7 +168,9 @@ test.group('admission events', (group) => {
       .catch((caught: unknown) => caught)
     assert.instanceOf(error, E_ADMISSION_POST_COMMIT)
     const fault = error as InstanceType<typeof E_ADMISSION_POST_COMMIT>
-    assert.deepEqual(fault.cause, { kind: 'observer', observer })
+    // The undelivered payload rides on the error: a repeat request would not notify again.
+    assert.deepEqual(fault.cause, { kind: 'observer', observer, notification: received[0] })
+    assert.equal(received[0].type, 'admission.requested')
     await assert.rejects(
       () => admission.operator.grantInvitation({ email: person.email }),
       E_ADMISSION_POST_COMMIT
@@ -223,7 +227,12 @@ test.group('admission events', (group) => {
       assert.deepEqual(
         fault.cause,
         failObserver
-          ? { kind: 'transaction_and_observer', transaction: commitFault, observer: eventFault }
+          ? {
+              kind: 'transaction_and_observer',
+              transaction: commitFault,
+              observer: eventFault,
+              notification: events[0],
+            }
           : { kind: 'transaction', transaction: commitFault }
       )
       assert.lengthOf(events, 1)

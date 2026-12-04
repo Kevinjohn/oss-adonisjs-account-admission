@@ -120,11 +120,22 @@ export type AdmissionNotification =
       source: 'operator'
     }
 
-/** Failures observed after an admission transaction committed; `E_ADMISSION_POST_COMMIT.cause`. */
+/**
+ * Failures observed after an admission transaction committed; `E_ADMISSION_POST_COMMIT.cause`.
+ * When `onEvent` threw, `notification` is the payload it did not deliver: catch
+ * `E_ADMISSION_POST_COMMIT` and redeliver it, since a retried operation does not notify again.
+ * A process crash between commit and the callback loses the notification; the stored record is
+ * authoritative.
+ */
 export type AdmissionPostCommitCause =
   | { kind: 'transaction'; transaction: unknown }
-  | { kind: 'observer'; observer: unknown }
-  | { kind: 'transaction_and_observer'; transaction: unknown; observer: unknown }
+  | { kind: 'observer'; observer: unknown; notification: AdmissionNotification }
+  | {
+      kind: 'transaction_and_observer'
+      transaction: unknown
+      observer: unknown
+      notification: AdmissionNotification
+    }
 
 /** Authenticates the request and returns the credential input checked by Account Kit. */
 export interface AdmissionGuard {
@@ -151,7 +162,8 @@ export interface AdmissionConfig {
   /**
    * Receives admission notifications after commit, at most one call per committed operation.
    * Calls from separate operations can finish in any order: order decisions by `decidedAt`, or
-   * re-read the record.
+   * re-read the record. A throw surfaces as `E_ADMISSION_POST_COMMIT` with the undelivered
+   * payload in `cause.notification`; redeliver it from there.
    */
   onEvent?: (notification: AdmissionNotification) => Promise<void>
 }

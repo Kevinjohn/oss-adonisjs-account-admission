@@ -75,7 +75,10 @@ for one user by `decidedAt`, or re-read the record.
 
 `E_ADMISSION_POST_COMMIT.cause` is a tagged object. Its `kind` is `transaction`, `observer`,
 or `transaction_and_observer`. The corresponding `transaction` and `observer` fields retain
-the underlying failure values. A `bootstrap_approval_changed` conflict carries the safe
+the underlying failure values. When `onEvent` threw, `notification` holds the payload it did not
+deliver. Retrying the operation does not notify again, so redeliver `cause.notification` from the
+handler that catches `E_ADMISSION_POST_COMMIT`. A process crash between commit and the callback
+still loses the notification; the stored record is authoritative. A `bootstrap_approval_changed` conflict carries the safe
 Account Kit operator fault in `cause` if a follow-up also failed after issuing the invitation.
 
 ## Replace a service member during a test
