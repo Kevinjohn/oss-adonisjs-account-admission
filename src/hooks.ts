@@ -70,6 +70,9 @@ export function withInvitationEvidence(
         const admission = await app.container.make('admission')
         await admission[recordInviterApproval](user, trx, invitation.inviterId)
       }
+      // After the inviter lock: an operator decision locks its subject before sweeping, so both
+      // take a user row before the waiting rows and cannot deadlock on each other.
+      await deleteStaleBootstrapApprovals(trx, now)
     }
     if (next) await next(user, invitation, trx)
   }
@@ -77,7 +80,8 @@ export function withInvitationEvidence(
 
 /**
  * Bind only the consumed operator invitation: its waiting approval becomes the account's row, or
- * moves onto an existing row without a decision. Otherwise discard stale waiting approvals.
+ * moves onto an existing row without a decision. Returns false when no claim happened; the caller
+ * then discards stale waiting approvals.
  */
 async function claimBootstrap(
   trx: Trx,
@@ -117,7 +121,6 @@ async function claimBootstrap(
     )
       return true
   }
-  await deleteStaleBootstrapApprovals(trx, now)
   return false
 }
 

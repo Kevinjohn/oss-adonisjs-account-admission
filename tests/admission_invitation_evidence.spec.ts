@@ -4,6 +4,7 @@ import { withInvitationEvidence } from '../src/hooks.ts'
 import { TransactionManager } from '@kevinjohn/adonisjs-account-kit/transaction'
 import type { AccountUser, Invitation, Trx } from '@kevinjohn/adonisjs-account-kit/types'
 import { useAdmissionApp } from './helpers/admission_schema.ts'
+import { dbTime } from './helpers/db_time.ts'
 import { allowDecisions, makeAdmission, writeAdmissionRow } from './helpers/admission.ts'
 import { invitationHelpers } from './helpers/invitations.ts'
 import { locksRows } from './helpers/dialect.ts'
@@ -218,6 +219,55 @@ test.group('admission invitation evidence', (group) => {
         assert.isNull(record?.approval)
       } finally {
         if (!revocation.isCompleted) await revocation.rollback()
+        await acceptance?.catch(() => {})
+      }
+    }).timeout(10_000)
+
+    test('acceptance locks the inviter before sweeping waiting bootstrap approvals', async ({
+      assert,
+    }) => {
+      const actor = await createActor('kara.danvers@example.test')
+      const { account, recorder, admission } = await makeAdmission(
+        kit,
+        { ...invitationOnly, approval: { required: true, authorize: allowDecisions } },
+        { onInvitationAccepted: withInvitationEvidence({ approve: true }) }
+      )
+      await writeAdmissionRow(kit, actor.id, { invited: true, approval: 'approved' })
+      const { token } = await issue(account, recorder, actor.id, 'linda.lee@example.test')
+      // A stale waiting bootstrap approval: its invitation no longer exists.
+      await kit.db.table('account_admissions').insert({
+        user_id: null,
+        bootstrap_email: 'gone@example.test',
+        invitation_id: 9001,
+        approval_status: 'approved',
+        approval_actor_kind: 'operator',
+        approval_decided_at: dbTime(kit),
+        created_at: dbTime(kit),
+        updated_at: dbTime(kit),
+      })
+      // An operator decision on the inviter: it locks its subject, then sweeps.
+      const decision = await kit.db.transaction()
+      let acceptance: Promise<AccountUser> | undefined
+      try {
+        await account.users.lock(decision, actor.id)
+        const blocker = await decision.rawQuery('select pg_backend_pid() as id').exec()
+        const tracked = startWithBackendId(kit, () =>
+          account.invitations.accept({ token, password: 'password123' })
+        )
+        acceptance = tracked.operation
+        void acceptance.catch(() => {})
+        await waitForDatabaseLockWait(
+          kit,
+          assert,
+          await tracked.backendId,
+          String(blocker.rows[0].id)
+        )
+        await decision.from('account_admissions').whereNull('user_id').delete()
+        await decision.commit()
+        const user = await acceptance
+        assert.isTrue(await admission.isAdmitted(user.id))
+      } finally {
+        if (!decision.isCompleted) await decision.rollback()
         await acceptance?.catch(() => {})
       }
     }).timeout(10_000)
