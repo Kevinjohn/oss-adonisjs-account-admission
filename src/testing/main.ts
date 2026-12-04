@@ -19,6 +19,9 @@ export type { AdmissionFake, AdmissionOverrides }
  *   isAdmitted: async () => false,
  * })
  * ```
+ *
+ * @throws {InvalidArgumentsException} If a service member is on `overrides` only through its
+ * prototype or as a non-enumerable property; the fake would not apply it.
  */
 export async function fakeAdmission(
   app: ApplicationService,

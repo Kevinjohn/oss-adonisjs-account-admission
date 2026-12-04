@@ -1,4 +1,4 @@
-import { RuntimeException } from '@adonisjs/core/exceptions'
+import { InvalidArgumentsException, RuntimeException } from '@adonisjs/core/exceptions'
 import type { HttpContext } from '@adonisjs/core/http'
 import { defineConfig as defineKitConfig } from '@kevinjohn/adonisjs-account-kit'
 import { TransactionManager } from '@kevinjohn/adonisjs-account-kit/transaction'
@@ -204,6 +204,38 @@ test.group('admission test fakes', (group) => {
       RuntimeException,
       /already has an active test fake/
     )
+  })
+
+  test('refuses overrides that are not own enumerable properties and accepts own arrow fields', async ({
+    assert,
+  }) => {
+    const person = await insertUser(kit, { email: 'raven.roth@example.test' })
+    const admission = await kit.app.container.make('admission')
+
+    class PrototypeOverrides {
+      async isAdmitted() {
+        return false
+      }
+    }
+    await assert.rejects(
+      () => fakeAdmission(kit.app, new PrototypeOverrides()),
+      InvalidArgumentsException,
+      /override isAdmitted must be an own enumerable property/
+    )
+    const hidden = {}
+    Object.defineProperty(hidden, 'isAdmitted', { value: async () => false, enumerable: false })
+    await assert.rejects(() => fakeAdmission(kit.app, hidden), InvalidArgumentsException)
+    assert.isTrue(await admission.isAdmitted(person.id))
+
+    class ArrowOverrides {
+      isAdmitted = async () => false
+    }
+    {
+      using fake = await fakeAdmission(kit.app, new ArrowOverrides())
+      assert.isFalse(await admission.isAdmitted(person.id))
+      fake.restore()
+      assert.isTrue(await admission.isAdmitted(person.id))
+    }
   })
 
   test('rejects when the admission provider is not registered', async ({ assert }) => {
