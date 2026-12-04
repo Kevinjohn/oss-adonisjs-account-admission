@@ -5,6 +5,8 @@ import { E_ADMISSION_APPROVAL_DISABLED } from './errors.ts'
 import type { UserBound } from './store.ts'
 import type { AdmissionDecision, AdmissionRecord, ResolvedAdmissionConfig } from './types.ts'
 
+// Copies Account Kit 0.16.0's email rules, which Kit does not export;
+// tests/admission_kit_limits.spec.ts compares them.
 const MAX_RAW_EMAIL_LENGTH = 512
 
 export function normalizeEmail(email: string): string {
