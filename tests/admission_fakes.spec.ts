@@ -236,6 +236,17 @@ test.group('admission test fakes', (group) => {
       fake.restore()
       assert.isTrue(await admission.isAdmitted(person.id))
     }
+
+    // A partial fake built on the service: the inherited members are the real ones.
+    {
+      using partial = await fakeAdmission(
+        kit.app,
+        Object.assign(Object.create(admission), { isAdmitted: async () => false })
+      )
+      assert.isFalse(await admission.isAdmitted(person.id))
+      partial.restore()
+      assert.isTrue(await admission.isAdmitted(person.id))
+    }
   })
 
   test('rejects when the admission provider is not registered', async ({ assert }) => {
