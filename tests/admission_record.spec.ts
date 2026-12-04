@@ -108,7 +108,8 @@ test.group('admission record', (group) => {
     await writeAdmissionRow(kit, person.id, { invited: true })
 
     assert.isTrue(await admission.isAdmitted(person.id))
-    assert.equal((await admission.record(person.id))?.userId, person.id)
+    const record = await admission.record(person.id)
+    assert.equal(record?.userId, person.id)
     if (testClient() === 'better-sqlite3') {
       // SQLite has one writer connection: both reads run in a package transaction on it.
       assert.deepEqual(userReads, [true, true])
