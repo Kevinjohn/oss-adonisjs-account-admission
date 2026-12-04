@@ -3,7 +3,8 @@ import {
   E_ACCOUNT_KIT_INVALID_SESSION,
   E_ACCOUNT_KIT_UNVERIFIED_EMAIL,
 } from '@kevinjohn/adonisjs-account-kit/errors'
-import { sqlTimestamp } from '@kevinjohn/adonisjs-account-kit/transaction'
+import type { QueryClientContract } from '@adonisjs/lucid/types/database'
+import { sqlTimestamp, TransactionManager } from '@kevinjohn/adonisjs-account-kit/transaction'
 import type {
   AccountUser,
   CurrentAccount,
@@ -48,6 +49,23 @@ import type {
 } from './types.ts'
 
 const serviceByProxy = new WeakMap<AccountAdmission, AccountAdmission>()
+
+/**
+ * Run a lookup in the caller's `trx`. Without one, read the primary, never a read replica. On
+ * SQLite, read in a package transaction: inside another Account Kit or Admission transaction it
+ * throws at once instead of waiting for the single connection.
+ */
+function lookup<T>(
+  db: AdmissionDependencies['db'],
+  trx: Trx | undefined,
+  read: (users: Trx | undefined, admissions: QueryClientContract) => Promise<T>
+): Promise<T> {
+  if (trx) return read(trx, trx)
+  const primary = db.connection(undefined, { mode: 'write' })
+  if (primary.dialect.name === 'better-sqlite3' || primary.dialect.name === 'sqlite3')
+    return new TransactionManager(db).run((own) => read(own, own))
+  return read(undefined, primary)
+}
 
 /** Retain the original instance for private dependency access from a proxied service method. */
 export function createAdmissionProxy(
@@ -159,41 +177,45 @@ export class AccountAdmission {
 
   /**
    * Whether the user is admitted; false for an unknown user. For `authorize` and
-   * `exportAccountData` callbacks: pass their `trx` when they have one.
+   * `exportAccountData` callbacks: pass their `trx` when they have one. Without `trx` the admission
+   * row is read from the primary; on SQLite a call inside an Account Kit or Admission transaction
+   * throws a `RuntimeException`.
    *
    * @example
    * ```ts
    * const admitted = await admission.isAdmitted(userId, trx)
    * ```
+   *
+   * @throws {RuntimeException} On SQLite, without `trx` inside an Account Kit or Admission transaction.
    */
   async isAdmitted(userId: UserId, trx?: Trx): Promise<boolean> {
-    const user = await this.kit.users.findById(userId, trx)
-    if (!user) return false
-    const row = await readAdmissionRow(
-      trx ?? AccountAdmission.#dependencies(this).db.connection(),
-      user.id
-    )
-    return evaluateAdmission(AccountAdmission.#dependencies(this).config, user, row).admitted
+    const { db, config } = AccountAdmission.#dependencies(this)
+    return lookup(db, trx, async (users, admissions) => {
+      const user = await this.kit.users.findById(userId, users)
+      if (!user) return false
+      return evaluateAdmission(config, user, await readAdmissionRow(admissions, user.id)).admitted
+    })
   }
 
   /**
    * The user's admission record, or null for an unknown user or one with no admission row. Pass the
-   * caller's `trx` to see its uncommitted writes. Ids reach the users adapter as given, as in
-   * `isAdmitted`.
+   * caller's `trx` to see its uncommitted writes. Ids reach the users adapter as given, and reads
+   * without `trx` behave as in `isAdmitted`.
    *
    * @example
    * ```ts
    * const record = await admission.record(userId)
    * ```
+   *
+   * @throws {RuntimeException} On SQLite, without `trx` inside an Account Kit or Admission transaction.
    */
   async record(userId: UserId, trx?: Trx): Promise<AdmissionRecord | null> {
-    const user = await this.kit.users.findById(userId, trx)
-    if (!user) return null
-    const row = await readAdmissionRow(
-      trx ?? AccountAdmission.#dependencies(this).db.connection(),
-      user.id
-    )
-    return row ? toAdmissionRecord(row, user.email) : null
+    return lookup(AccountAdmission.#dependencies(this).db, trx, async (users, admissions) => {
+      const user = await this.kit.users.findById(userId, users)
+      if (!user) return null
+      const row = await readAdmissionRow(admissions, user.id)
+      return row ? toAdmissionRecord(row, user.email) : null
+    })
   }
 
   /**

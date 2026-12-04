@@ -5,6 +5,9 @@
 - Approval decisions, approval requests and `list` status filters read an incomplete stored
   decision (missing decision time or a valid actor) as no decision, as the admission gate does.
   Invitation approval still skips such a row.
+- `isAdmitted` and `record` without `trx` read the admission row from the primary, never a read
+  replica. On SQLite, such a call inside an Account Kit or Admission transaction throws a
+  `RuntimeException` at once instead of waiting for the connection.
 
 ## 0.9.0 - 2026-12-02
 
