@@ -57,6 +57,9 @@ export default class extends BaseSchema {
         'account_admissions_approval_check'
       )
       table.index(['created_at', 'id'], 'account_admissions_created_at_id_index')
+      // Status-filtered approval pages and clearing a deleted approver from other rows.
+      table.index(['approval_status', 'created_at', 'id'], 'account_admissions_status_created_at_id_index')
+      table.index(['approval_actor_id'], 'account_admissions_approval_actor_id_index')
     })
   }
 

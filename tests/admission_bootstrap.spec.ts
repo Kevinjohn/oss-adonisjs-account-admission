@@ -165,6 +165,22 @@ test.group('admission bootstrap', (group) => {
     assert.deepEqual(await waitingEmails(), ['live@example.test', 'next@example.test'])
   })
 
+  test('a bootstrap keeps a waiting approval whose invitation expired under a minute ago', async ({
+    assert,
+  }) => {
+    const { admission } = await setup()
+    const recent = await admission.operator.bootstrap({
+      email: 'recent@example.test',
+      role: 'owner',
+    })
+    await kit.db
+      .from('account_invitations')
+      .where('id', recent.invitation.id)
+      .update({ expires_at: dbTime(kit, DateTime.utc().minus({ seconds: 30 })) })
+    await admission.operator.bootstrap({ email: 'next@example.test', role: 'owner' })
+    assert.deepEqual(await waitingEmails(), ['next@example.test', 'recent@example.test'])
+  })
+
   test('accepting any invitation drops stale waiting approvals for other addresses', async ({
     assert,
   }) => {

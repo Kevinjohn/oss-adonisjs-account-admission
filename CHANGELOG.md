@@ -2,6 +2,54 @@
 
 ## Unreleased
 
+- Rerunning configure keeps a `defineCommands({ exclude })` entry imported from
+  `@kevinjohn/adonisjs-account-admission/define_commands`, including under an alias, and no
+  longer adds the full command loader beside it.
+- Configure warns when it ignores `--users-table` or `--user-id-type` because an admission
+  migration already exists, and says how to regenerate or migrate forward.
+- The generated migration indexes approval status pages and approver cleanup on account
+  deletion. Existing installs keep working without them; to add them, create an application
+  migration such as:
+
+  ```ts
+  import { BaseSchema } from '@adonisjs/lucid/schema'
+
+  export default class extends BaseSchema {
+    async up() {
+      this.schema.alterTable('account_admissions', (table) => {
+        table.index(
+          ['approval_status', 'created_at', 'id'],
+          'account_admissions_status_created_at_id_index'
+        )
+        table.index(['approval_actor_id'], 'account_admissions_approval_actor_id_index')
+      })
+    }
+
+    async down() {
+      this.schema.alterTable('account_admissions', (table) => {
+        table.dropIndex(
+          ['approval_status', 'created_at', 'id'],
+          'account_admissions_status_created_at_id_index'
+        )
+        table.dropIndex(['approval_actor_id'], 'account_admissions_approval_actor_id_index')
+      })
+    }
+  }
+  ```
+
+- `AdmissionPostCommitCause` is exported from `/types`. The `/errors` export remains.
+- `current`, `require` and `request` throw `E_ADMISSION_INVALID_SESSION` and
+  `E_ADMISSION_UNVERIFIED_EMAIL`, subclasses of Account Kit's `E_ACCOUNT_KIT_INVALID_SESSION` and
+  `E_ACCOUNT_KIT_UNVERIFIED_EMAIL`. Code, status and Kit `instanceof` checks are unchanged; the
+  error `name` and constructor are Admission's. A credential Kit refuses still throws Kit's error.
+- Decision notifications carry `decidedAt`, the record's decision time, and `actorId` is the
+  stored approver id rather than the caller's input. Notifications from separate operations can
+  finish in any order: order decisions by `decidedAt`, or re-read the record.
+- When `onEvent` throws, `E_ADMISSION_POST_COMMIT.cause.notification` holds the undelivered
+  notification so the caller can redeliver it. A retried operation does not notify again.
+- Type change: `decidedAt` on decision notifications and `notification` on the observer causes of
+  `AdmissionPostCommitCause` are required. Code that builds these values by hand (an `onEvent`
+  test double, `new E_ADMISSION_POST_COMMIT({ kind: 'observer', ... })`) must supply them.
 - Breaking: each admission conflict has its own code. An invalid decision transition throws
   `E_ADMISSION_INVALID_TRANSITION`, invitation evidence that is already recorded throws
   `E_ADMISSION_INVITATION_ALREADY_RECORDED`, and a bootstrap approval replaced or cancelled while
@@ -14,8 +62,8 @@
   a conflict prints its own message, and any other failure prints its code and error name. The
   invitation-disabled line offers `admission:approve` only when approval is enabled.
 - Bootstrap, invitation acceptance through `withInvitationEvidence` and operator approve or revoke
-  delete every waiting bootstrap approval whose invitation expired or is gone, including one left
-  by an acceptance without the hook.
+  delete every waiting bootstrap approval whose invitation expired over a minute ago or is gone,
+  including one left by an acceptance without the hook.
 - A bootstrap approval attaches to an account's existing admission row when that row has no
   decision, for example after an operator recorded invitation evidence before activation. A
   recorded decision is still kept.

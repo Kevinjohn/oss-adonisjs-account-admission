@@ -29,7 +29,7 @@ flowchart TD
 flowchart TD
   A["AccountAdmission.current"] --> B["kit.authentication.withCurrent"]
   B --> C["Load user in supplied trx"]
-  C -->|User missing| V["Throw E_ACCOUNT_KIT_INVALID_SESSION"]
+  C -->|User missing| V["Throw E_ADMISSION_INVALID_SESSION"]
   C --> D["decide reads admission state and calls evaluateAdmission"]
   D --> E["Return account and decision"]
   B -->|Credential fails| X["Propagate refusal"]

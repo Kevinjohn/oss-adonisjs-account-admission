@@ -7,6 +7,7 @@ import type { Trx, UserId } from '@kevinjohn/adonisjs-account-kit/types'
 import type * as Root from '@kevinjohn/adonisjs-account-admission'
 import type { AdmissionCommandName } from '@kevinjohn/adonisjs-account-admission/commands'
 import type * as DefineCommands from '@kevinjohn/adonisjs-account-admission/define_commands'
+import type * as Errors from '@kevinjohn/adonisjs-account-admission/errors'
 import type * as Testing from '@kevinjohn/adonisjs-account-admission/testing'
 import type * as Types from '@kevinjohn/adonisjs-account-admission/types'
 import { bootTestApp } from './helpers/app.ts'
@@ -20,6 +21,7 @@ if (process.env.TEST_BUILT_EXPORTS === '1')
     const root = await import('@kevinjohn/adonisjs-account-admission')
     const types = await import('@kevinjohn/adonisjs-account-admission/types')
     const errors = await import('@kevinjohn/adonisjs-account-admission/errors')
+    const kitErrors = await import('@kevinjohn/adonisjs-account-kit/errors')
     const provider = await import('@kevinjohn/adonisjs-account-admission/admission_provider')
     const middleware = await import('@kevinjohn/adonisjs-account-admission/middleware/admission')
     const testing = await import('@kevinjohn/adonisjs-account-admission/testing')
@@ -60,6 +62,16 @@ if (process.env.TEST_BUILT_EXPORTS === '1')
       root.errors.E_ADMISSION_INVITATION_DISABLED,
       errors.E_ADMISSION_INVITATION_DISABLED
     )
+    for (const [ErrorClass, KitClass] of [
+      [errors.E_ADMISSION_INVALID_SESSION, kitErrors.E_ACCOUNT_KIT_INVALID_SESSION],
+      [errors.E_ADMISSION_UNVERIFIED_EMAIL, kitErrors.E_ACCOUNT_KIT_UNVERIFIED_EMAIL],
+    ] as const) {
+      assert.instanceOf(ErrorClass.prototype, KitClass)
+      assert.equal(ErrorClass.code, KitClass.code)
+      assert.equal(ErrorClass.status, KitClass.status)
+    }
+    assert.equal(root.errors.E_ADMISSION_INVALID_SESSION, errors.E_ADMISSION_INVALID_SESSION)
+    assert.equal(root.errors.E_ADMISSION_UNVERIFIED_EMAIL, errors.E_ADMISSION_UNVERIFIED_EMAIL)
     assert.propertyVal(
       new errors.E_ADMISSION_INVITATION_DISABLED(),
       'code',
@@ -76,6 +88,7 @@ if (process.env.TEST_BUILT_EXPORTS === '1')
       'E_INVALID_ARGUMENTS_EXCEPTION'
     )
     expectTypeOf<Root.AdmissionConfig>().toEqualTypeOf<Types.AdmissionConfig>()
+    expectTypeOf<Types.AdmissionPostCommitCause>().toEqualTypeOf<Errors.AdmissionPostCommitCause>()
     expectTypeOf<Root.AdmissionDecision>().toEqualTypeOf<Types.AdmissionDecision>()
     expectTypeOf<Root.AdmissionActorInput>().toEqualTypeOf<Types.AdmissionActorInput>()
     expectTypeOf<Root.AdmissionInvitationEvidenceOptions>().toEqualTypeOf<Types.AdmissionInvitationEvidenceOptions>()

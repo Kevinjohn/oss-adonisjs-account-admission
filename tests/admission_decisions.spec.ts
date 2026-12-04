@@ -490,10 +490,13 @@ test.group('admission decisions', (group) => {
   }) => {
     const actor = await owner()
     const subject = await insertUser(kit, { email: 'subject@example.test' })
+    const observer = new Error('audit log down')
+    const received: AdmissionNotification[] = []
     const { admission } = await makeAdmission(kit, {
       ...approvalOnly,
-      onEvent: async () => {
-        throw new Error('audit log down')
+      onEvent: async (event) => {
+        received.push(event)
+        throw observer
       },
     })
     const error = await admission
@@ -501,6 +504,9 @@ test.group('admission decisions', (group) => {
       .catch((caught) => caught)
     assert.instanceOf(error, E_ADMISSION_POST_COMMIT)
     assert.equal(await status(subject), 'approved')
+    // A retried decision is refused as a conflict, so the error carries the undelivered payload.
+    assert.equal(received[0].type, 'admission.approved')
+    assert.deepEqual(error.cause, { kind: 'observer', observer, notification: received[0] })
   })
 
   test('concurrent decisions on one subject apply in some serial order', async ({ assert }) => {

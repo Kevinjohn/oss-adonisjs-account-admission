@@ -6,11 +6,11 @@ As an application operator, I want to approve an existing account from the trust
 **Access:** Trusted shell with approval enabled.
 **Entry:** With the [command registered in Ace](US-ACCOUNT-78-exclude-admission-commands.md), run `admission:approve <email>`. Trusted server code can call `admission.operator.approve({ email })`.
 **Documentation:** [Account Admission guide](../docs/guide/approval-operations.md)
-**Source:** [`commands/approve.ts`](../commands/approve.ts), [`src/operator.ts`](../src/operator.ts), [`src/decisions.ts`](../src/decisions.ts), [`src/events.ts`](../src/events.ts)
+**Source:** [`commands/approve.ts`](../commands/approve.ts), [`src/operator.ts`](../src/operator.ts), [`src/decisions.ts`](../src/decisions.ts), [`src/notifications.ts`](../src/notifications.ts)
 
 ## Acceptance criteria
 
-- The account must exist. Pending, rejected and revoked accounts may become approved. The record has `actorKind: 'operator'` and `actorId: null`. The event source is `operator`. Shell access is the authorisation boundary. Output includes the result, user ID and email. The same transaction deletes waiting bootstrap approvals whose invitation expired or is gone, so an account that accepted a bootstrap invitation without the evidence hook leaves no waiting row behind.
+- The account must exist. Pending, rejected and revoked accounts may become approved. The record has `actorKind: 'operator'` and `actorId: null`. The event source is `operator`. Shell access is the authorisation boundary. Output includes the result, user ID and email. The same transaction deletes waiting bootstrap approvals whose invitation expired over a minute ago or is gone, so an account that accepted a bootstrap invitation without the evidence hook leaves no waiting row behind.
 
 See [shared inputs, transitions and error boundaries](REFERENCE.md#approval-transitions-and-observers).
 
@@ -37,4 +37,4 @@ flowchart TD
   D -->|Observer or committed cleanup fails| Z["Surface committed failure; approval change remains"]
 ```
 
-**Code references:** [`commands/approve.ts`](../commands/approve.ts), [`src/operator.ts`](../src/operator.ts), [`src/decisions.ts`](../src/decisions.ts), [`src/events.ts`](../src/events.ts)
+**Code references:** [`commands/approve.ts`](../commands/approve.ts), [`src/operator.ts`](../src/operator.ts), [`src/decisions.ts`](../src/decisions.ts), [`src/notifications.ts`](../src/notifications.ts)

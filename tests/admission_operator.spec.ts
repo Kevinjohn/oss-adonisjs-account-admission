@@ -30,11 +30,8 @@ test.group('admission operator', (group) => {
       () => admission.operator.approve({ email: person.email }),
       E_ADMISSION_INVALID_TRANSITION
     )
-    assert.equal(
-      // eslint-disable-next-line @unicorn/no-await-expression-member -- Assert the result at the call site.
-      (await admission.operator.revoke({ email: person.email })).approval?.status,
-      'revoked'
-    )
+    const revoked = await admission.operator.revoke({ email: person.email })
+    assert.equal(revoked.approval?.status, 'revoked')
     await assert.rejects(
       () => admission.operator.revoke({ email: person.email }),
       E_ADMISSION_INVALID_TRANSITION
@@ -44,6 +41,7 @@ test.group('admission operator', (group) => {
         type: 'admission.approved',
         userId: person.id,
         actorId: null,
+        decidedAt: approved.approval?.decidedAt,
         operationId: (events[0] as { operationId: string }).operationId,
         source: 'operator',
       },
@@ -51,6 +49,7 @@ test.group('admission operator', (group) => {
         type: 'admission.revoked',
         userId: person.id,
         actorId: null,
+        decidedAt: revoked.approval?.decidedAt,
         operationId: (events[1] as { operationId: string }).operationId,
         source: 'operator',
       },

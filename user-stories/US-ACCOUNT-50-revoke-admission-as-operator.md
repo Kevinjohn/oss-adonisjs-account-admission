@@ -6,7 +6,7 @@ As an application operator, I want to revoke a selected account's approval from 
 **Access:** Trusted shell with approval enabled.
 **Entry:** With the [command registered in Ace](US-ACCOUNT-78-exclude-admission-commands.md), run `admission:revoke <email>`. Trusted server code can call `admission.operator.revoke({ email })`.
 **Documentation:** [Account Admission guide](../docs/guide/approval-operations.md)
-**Source:** [`commands/revoke.ts`](../commands/revoke.ts), [`src/operator.ts`](../src/operator.ts), [`src/decisions.ts`](../src/decisions.ts), [`src/events.ts`](../src/events.ts)
+**Source:** [`commands/revoke.ts`](../commands/revoke.ts), [`src/operator.ts`](../src/operator.ts), [`src/decisions.ts`](../src/decisions.ts), [`src/notifications.ts`](../src/notifications.ts)
 
 ## Acceptance criteria
 
@@ -37,4 +37,4 @@ flowchart TD
   D -->|Observer or committed cleanup fails| Z["Surface committed failure; approval change remains"]
 ```
 
-**Code references:** [`commands/revoke.ts`](../commands/revoke.ts), [`src/operator.ts`](../src/operator.ts), [`src/decisions.ts`](../src/decisions.ts), [`src/events.ts`](../src/events.ts)
+**Code references:** [`commands/revoke.ts`](../commands/revoke.ts), [`src/operator.ts`](../src/operator.ts), [`src/decisions.ts`](../src/decisions.ts), [`src/notifications.ts`](../src/notifications.ts)
