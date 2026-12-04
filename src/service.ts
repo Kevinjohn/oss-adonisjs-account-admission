@@ -59,7 +59,7 @@ export function createAdmissionProxy(
 }
 
 /**
- * Admission: whether a verified account may use the application. Resolve it with
+ * Admission: whether an account may use the application. Resolve it with
  * `app.container.make(AccountAdmission)`. The decision is read from the database on every call.
  *
  * @example
@@ -136,7 +136,9 @@ export class AccountAdmission {
 
   /**
    * The gate for protected routes. Like `current`, then throws `E_ACCOUNT_KIT_UNVERIFIED_EMAIL` for an
-   * unconfirmed account (unless `active: false`) and `E_ADMISSION_REQUIRED` unless admitted.
+   * account that is not active (claimed) in Account Kit (unless `active: false`) and
+   * `E_ADMISSION_REQUIRED` unless admitted. An active account can have an unconfirmed address; the
+   * domain requirement separately requires a confirmed one.
    *
    * @example
    * ```ts
@@ -214,7 +216,8 @@ export class AccountAdmission {
 
   /**
    * Records that the signed-in person asked for approval, so `list({ status: 'pending' })` shows
-   * them. Idempotent; emits `admission.requested` once. Refuses an unconfirmed account.
+   * them. Idempotent; emits `admission.requested` once. Refuses an account that is not active
+   * (claimed) in Account Kit.
    *
    * @example
    * ```ts

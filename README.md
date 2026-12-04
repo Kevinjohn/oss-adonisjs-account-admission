@@ -85,7 +85,7 @@ export default defineConfig({
 ```
 
 Gate routes with `middleware.admission()` (or `middleware.admission({ active: false })` to skip the
-confirmed-address check while keeping admission rules). Read status on an ungated route with
+active-account check while keeping admission rules). Read status on an ungated route with
 `admission.current(input)` from `@kevinjohn/adonisjs-account-admission/services/main`.
 
 Approval routes pass `credential: 'live'` and a verifier as `current` when listing or deciding.

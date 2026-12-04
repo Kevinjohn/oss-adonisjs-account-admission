@@ -123,7 +123,11 @@ export interface AdmissionGuard {
 
 /** Options for a route protected by the admission middleware. */
 export interface AdmissionMiddlewareOptions {
-  /** Require a verified account before admission. Defaults to true. */
+  /**
+   * Require an active (claimed) account in Account Kit before admission. Defaults to true. An
+   * active account can have an unconfirmed address; the domain requirement separately requires a
+   * confirmed one.
+   */
   active?: boolean
   /** The guard for this route, overriding the one in the application config. */
   guard?: AdmissionGuard
