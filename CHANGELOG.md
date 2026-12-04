@@ -7,6 +7,9 @@
 - Operator commands name the real cause on stderr: disabled approval names `config/admission.ts`,
   a conflict prints its own message, and any other failure prints its error name. The
   invitation-disabled line offers `admission:approve` only when approval is enabled.
+- Bootstrap, invitation acceptance through `withInvitationEvidence` and operator approve or revoke
+  delete every waiting bootstrap approval whose invitation expired or is gone, including one left
+  by an acceptance without the hook.
 
 ## 0.9.0 - 2026-12-02
 

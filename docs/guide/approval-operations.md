@@ -101,8 +101,11 @@ failure prints only its error name: the underlying message can hold a secret suc
 Bootstrap prints a secret invitation link. Share it through a trusted channel. A later bootstrap
 replaces the pending pair. With the [invitation acceptance hook](rules-and-routes.md#record-evidence-and-clean-up-on-deletion)
 installed, the matching invitation can attach its waiting approval on acceptance. The stored
-decision retains the operator provenance and the time it was issued. A different accepted
-invitation clears the waiting approval if its companion invitation expired or was removed.
+decision retains the operator provenance and the time it was issued. A waiting approval whose
+invitation expired, was revoked or removed, or was accepted without the hook is stale. The next
+bootstrap, any invitation acceptance through the hook, or an operator approve or revoke deletes
+every stale waiting approval. After an acceptance without the hook, run `admission:approve` for
+the account.
 Cancelling bootstrap leaves the invitation usable on its ordinary terms.
 
 Explicit user and operator decision methods deliver admission notifications after commit.

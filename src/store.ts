@@ -113,6 +113,24 @@ export async function readBootstrapWaiting(
     .first()) ?? null) as BootstrapWaiting | null
 }
 
+/**
+ * Delete every waiting bootstrap approval whose Account Kit invitation is no longer live: expired,
+ * revoked, pruned, replaced, or consumed by an acceptance that did not run the evidence hook.
+ */
+export async function deleteStaleBootstrapApprovals(trx: Trx, now: string): Promise<void> {
+  await trx
+    .from(admissionTable)
+    .whereNull('user_id')
+    .whereNotExists((query) =>
+      query
+        .from('account_invitations')
+        .whereColumn('account_invitations.id', 'account_admissions.invitation_id')
+        .whereColumn('account_invitations.email', 'account_admissions.bootstrap_email')
+        .where('expires_at', '>', now)
+    )
+    .delete()
+}
+
 /** Map a stored row and the account's current email to the public record. */
 export function toAdmissionRecord(row: UserBound, email: string): AdmissionRecord {
   return {

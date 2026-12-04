@@ -18,6 +18,7 @@ import {
 import { withAdmissionEvent } from './events.ts'
 import {
   admissionTable,
+  deleteStaleBootstrapApprovals,
   readAdmissionRow,
   readBootstrapWaiting,
   toAdmissionRecord,
@@ -64,7 +65,10 @@ export async function applyOperatorDecision(
     (capture) =>
       new TransactionManager(deps.db).run(async (trx) => {
         const subject = await lockSubject(deps, trx, input.email)
-        return capture(trx, await applyTransition(trx, subject, transition, { kind: 'operator' }))
+        const record = await applyTransition(trx, subject, transition, { kind: 'operator' })
+        // Recovery path for a bootstrap whose invitation was consumed without the evidence hook.
+        await deleteStaleBootstrapApprovals(trx, sqlTimestamp(trx, DateTime.utc()))
+        return capture(trx, record)
       }),
     (record) => ({
       type: `admission.${approvalStatusByTransition[transition]}`,
@@ -144,6 +148,7 @@ export async function bootstrapOperatorInvitation(
     onIssuedTransaction: async (invitation, trx) => {
       const now = sqlTimestamp(trx, DateTime.utc())
       await trx.from(admissionTable).where('bootstrap_email', email).whereNull('user_id').delete()
+      await deleteStaleBootstrapApprovals(trx, now)
       await trx.table(admissionTable).insert({
         user_id: null,
         bootstrap_email: email,
@@ -168,7 +173,12 @@ export async function bootstrapOperatorInvitation(
   return issued
 }
 
-/** Delete the waiting approval for `email`. The Account Kit invitation remains usable. */
+/**
+ * Delete the waiting approval for `email`. The Account Kit invitation remains usable. Without
+ * cancellation, a waiting approval is removed when an account accepts its invitation, or once
+ * that invitation is expired or gone, by the next bootstrap, invitation acceptance or operator
+ * approve or revoke.
+ */
 export async function cancelBootstrap(
   deps: AdmissionDependencies,
   email: unknown

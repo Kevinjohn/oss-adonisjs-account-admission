@@ -142,6 +142,63 @@ test.group('admission bootstrap', (group) => {
     assert.lengthOf(await waiting(), 0)
   })
 
+  const expire = (invitationId: number) =>
+    kit.db
+      .from('account_invitations')
+      .where('id', invitationId)
+      .update({ expires_at: dbTime(kit, DateTime.utc().minus({ days: 1 })) })
+  // eslint-disable-next-line @unicorn/no-await-expression-member -- Read the column at the call site.
+  const waitingEmails = async () => (await waiting()).map((row) => row.bootstrap_email).sort()
+
+  test('a bootstrap drops waiting approvals whose invitation expired and keeps live ones', async ({
+    assert,
+  }) => {
+    const { admission } = await setup()
+    await admission.operator.bootstrap({ email: 'live@example.test', role: 'owner' })
+    const stale = await admission.operator.bootstrap({ email: 'stale@example.test', role: 'owner' })
+    await expire(stale.invitation.id)
+    await admission.operator.bootstrap({ email: 'next@example.test', role: 'owner' })
+    assert.deepEqual(await waitingEmails(), ['live@example.test', 'next@example.test'])
+  })
+
+  test('accepting any invitation drops stale waiting approvals for other addresses', async ({
+    assert,
+  }) => {
+    const { account, admission, recorder } = await setup()
+    const inviter = await insertUser(kit, { email: 'kyle.rayner@example.test' })
+    await admission.operator.bootstrap({ email: 'live@example.test', role: 'owner' })
+    const stale = await admission.operator.bootstrap({ email: 'stale@example.test', role: 'owner' })
+    await expire(stale.invitation.id)
+    await account.invitations.send({
+      actorId: inviter.id,
+      email: 'member@example.test',
+      role: 'member',
+    })
+    await account.invitations.accept({
+      token: tokenFrom(recorder.calls.at(-1)!.args[1]),
+      password: 'memberPassword1',
+    })
+    assert.deepEqual(await waitingEmails(), ['live@example.test'])
+  })
+
+  test('operator approval recovers a bootstrap accepted without the evidence hook', async ({
+    assert,
+  }) => {
+    const { account, admission } = await makeAdmission(kit, allRequirements)
+    await admission.operator.bootstrap({ email: 'live@example.test', role: 'owner' })
+    const issued = await admission.operator.bootstrap({ email: 'boss@example.test', role: 'owner' })
+    const user = await account.invitations.accept({
+      token: tokenFrom(issued.url),
+      password: 'ownerPassword1',
+    })
+    assert.isFalse(await admission.isAdmitted(user.id))
+    assert.deepEqual(await waitingEmails(), ['boss@example.test', 'live@example.test'])
+
+    const record = await admission.operator.approve({ email: 'boss@example.test' })
+    assert.equal(record.approval?.status, 'approved')
+    assert.deepEqual(await waitingEmails(), ['live@example.test'])
+  })
+
   test('cancels only the waiting approval, leaving the replacement link usable', async ({
     assert,
   }) => {
