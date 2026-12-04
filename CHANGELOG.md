@@ -7,7 +7,8 @@
   Invitation approval still skips such a row.
 - `isAdmitted` and `record` without `trx` read the admission row from the primary, never a read
   replica. On SQLite, such a call inside an Account Kit or Admission transaction throws a
-  `RuntimeException` at once instead of waiting for the connection.
+  `RuntimeException` at once instead of waiting for the connection. On SQLite, every such call
+  now runs in a short Account Kit transaction, which takes the database write lock.
 - One `list` call reads at most ten page-sized batches while skipping accounts the users adapter no
   longer finds. A page can hold no items while `nextCursor` is not null; continue until it is null.
 

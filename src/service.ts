@@ -51,9 +51,10 @@ import type {
 const serviceByProxy = new WeakMap<AccountAdmission, AccountAdmission>()
 
 /**
- * Run a lookup in the caller's `trx`. Without one, read the primary, never a read replica. On
- * SQLite, read in a package transaction: inside another Account Kit or Admission transaction it
- * throws at once instead of waiting for the single connection.
+ * Run a lookup in the caller's `trx`. Without one, read the admission row from the primary, never
+ * a read replica; the users adapter decides where the account is read. On SQLite, read in a
+ * package transaction: inside another Account Kit or Admission transaction it throws at once
+ * instead of waiting for the single connection.
  *
  * @throws {AggregateError} On SQLite, if transaction work and cleanup fail before a commit is confirmed.
  */

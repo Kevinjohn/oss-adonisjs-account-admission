@@ -23,7 +23,8 @@ All import paths below are relative to `@kevinjohn/adonisjs-account-admission`.
 | `operator.*`                                                                          | [Trusted shell operations](../guide/approval-operations.md#trusted-shell).                                                                                                                        |
 
 Use the caller's transaction for reads when they must see uncommitted changes. Without `trx`,
-`record` and `isAdmitted` read the primary; on SQLite, inside an Account Kit or Admission
+`record` and `isAdmitted` read the admission row from the primary (the users adapter decides
+where the account is read); on SQLite, inside an Account Kit or Admission
 transaction, they throw instead of waiting: pass that transaction's `trx`. The lookup helpers
 do not authenticate a request. Application decision and list callbacks receive `context.trx` and
 must return exactly `true` to permit the action. Admission locks the supplied account IDs and checks actor eligibility and direct self-decisions
