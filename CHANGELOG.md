@@ -12,6 +12,9 @@
   finish in any order: order decisions by `decidedAt`, or re-read the record.
 - When `onEvent` throws, `E_ADMISSION_POST_COMMIT.cause.notification` holds the undelivered
   notification so the caller can redeliver it. A retried operation does not notify again.
+- Type change: `decidedAt` on decision notifications and `notification` on the observer causes of
+  `AdmissionPostCommitCause` are required. Code that builds these values by hand (an `onEvent`
+  test double, `new E_ADMISSION_POST_COMMIT({ kind: 'observer', ... })`) must supply them.
 
 ## 0.9.0 - 2026-12-02
 
