@@ -50,7 +50,12 @@ export interface AdmissionAuthorizeCallbacks {
    * with stored IDs in a policy.
    */
   decide(actor: AccountUser, userId: UserId, context?: AuthorizationContext): Promise<boolean>
-  /** Whether `actor` may list records. Use `context.trx` for reads while the actor is locked. */
+  /**
+   * Whether `actor` may list records. Allowing it lets the actor page through every user-bound
+   * admission record, each with the account's current email; `list` has no per-record filter. Deny
+   * it to approvers whose authority covers only some accounts. Use `context.trx` for reads while
+   * the actor is locked.
+   */
   list(actor: AccountUser, context?: AuthorizationContext): Promise<boolean>
 }
 
@@ -146,7 +151,11 @@ export interface AdmissionGuard {
 
 /** Options for a route protected by the admission middleware. */
 export interface AdmissionMiddlewareOptions {
-  /** Require a verified account before admission. Defaults to true. */
+  /**
+   * Require an active (claimed) account in Account Kit before admission. Defaults to true. An
+   * active account can have an unconfirmed address; the domain requirement separately requires a
+   * confirmed one.
+   */
   active?: boolean
   /** The guard for this route, overriding the one in the application config. */
   guard?: AdmissionGuard
@@ -155,6 +164,18 @@ export interface AdmissionMiddlewareOptions {
 /** Every configured requirement must be met. Configure at least one required rule. */
 export interface AdmissionConfig {
   domains?: AdmissionDomainConfig
+  /**
+   * Invitation evidence. `required: true` gates admission on it; `required: false` keeps it
+   * optional. Either value allows `admission:grant-invitation`; omit it to refuse operator grants
+   * and leave evidence out of admission. This setting does not record anything: evidence from an
+   * accepted invitation is recorded only when Account Kit's `onInvitationAccepted` is wired through
+   * `withInvitationEvidence`. With `required: true` and no hook, only `admission:grant-invitation`
+   * supplies evidence.
+   *
+   * Recorded evidence is permanent history while the account exists. `revoke` needs approval
+   * configured and an approved account, so without approval there is no per-user withdrawal: the
+   * account stays admitted while the other rules pass, and deleting it is the per-user exit.
+   */
   invitation?: { required: boolean }
   approval?: { required: true; authorize: AdmissionAuthorizeCallbacks }
   /** Builds the middleware guard when the configuration resolves. */
@@ -239,7 +260,14 @@ export interface AdmissionPage {
 
 /** Handle for an active scoped Account Admission test fake. */
 export interface AdmissionFake extends Disposable {
-  /** Restores the configured Account Admission service. Safe to call more than once. */
+  /**
+   * Restores the configured Account Admission service. Safe to call more than once.
+   *
+   * @example
+   * ```ts
+   * fake.restore()
+   * ```
+   */
   restore(): void
   [Symbol.dispose](): void
 }

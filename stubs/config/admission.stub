@@ -20,8 +20,11 @@ export default defineConfig({
   // domains: { allowed: ['example.com'], includeSubdomains: false },
 
   /**
-   * Record invitation evidence. Use required: true to gate admission on it, or required: false for
-   * optional evidence. Omit to disable.
+   * Invitation evidence. Use required: true to gate admission on it, or required: false for
+   * optional evidence; both allow node ace admission:grant-invitation. Omit to refuse operator
+   * grants and leave evidence out of admission. Accepted invitations record evidence only when
+   * config/account_kit.ts wires onInvitationAccepted through withInvitationEvidence(). With
+   * required: true and no hook, only the grant command supplies evidence.
    */
   // invitation: { required: true },
 

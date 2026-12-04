@@ -88,7 +88,7 @@ export function createAdmissionProxy(
 }
 
 /**
- * Admission: whether a verified account may use the application. Resolve it with
+ * Admission: whether an account may use the application. Resolve it with
  * `app.container.make(AccountAdmission)`. The decision is read from the database on every call.
  *
  * @example
@@ -171,8 +171,9 @@ export class AccountAdmission {
 
   /**
    * The gate for protected routes. Like `current`, then throws `E_ADMISSION_UNVERIFIED_EMAIL` (an
-   * `E_ACCOUNT_KIT_UNVERIFIED_EMAIL`) for an unconfirmed account (unless `active: false`) and
-   * `E_ADMISSION_REQUIRED` unless admitted.
+   * `E_ACCOUNT_KIT_UNVERIFIED_EMAIL`) for an account that is not active (claimed) in Account Kit
+   * (unless `active: false`) and `E_ADMISSION_REQUIRED` unless admitted. An active account can have
+   * an unconfirmed address; the domain requirement separately requires a confirmed one.
    *
    * @example
    * ```ts
@@ -259,7 +260,9 @@ export class AccountAdmission {
 
   /**
    * Records that the signed-in person asked for approval, so `list({ status: 'pending' })` shows
-   * them. Idempotent; emits `admission.requested` once. Refuses an unconfirmed account.
+   * them. Idempotent; emits `admission.requested` once. Refuses an account that is not active
+   * (claimed) in Account Kit. After any decision a request changes nothing and emits nothing; an
+   * approver can still approve a rejected or revoked account.
    *
    * @example
    * ```ts
@@ -280,8 +283,9 @@ export class AccountAdmission {
           if (!user) throw new E_ADMISSION_INVALID_SESSION()
           let row = await readAdmissionRow(trx, user.id)
           const firstRequest = !row || row.requested_at === null
-          // A decided account has nothing for an approver to act on. An incomplete stored decision
-          // is no decision, as for the gate.
+          // After any decision a request changes nothing. Approvers can still approve a rejected
+          // or revoked account without one. An incomplete stored decision is no decision, as for
+          // the gate.
           const undecided = readAdmissionEvidence(row).approval === null
           if (firstRequest && undecided) {
             const now = sqlTimestamp(trx, DateTime.utc())
@@ -346,9 +350,11 @@ export class AccountAdmission {
 
   /**
    * Admission records a page at a time, after `authorize.list` allows the locked actor.
-   * A live credential is revalidated under the account lock. A page omits accounts the users
-   * adapter no longer finds, and one call reads a bounded number of rows, so a page can hold fewer
-   * items than `limit`, even none, while `nextCursor` is not null. Continue until it is null.
+   * A live credential is revalidated under the account lock. `status: 'pending'` lists only
+   * accounts that asked for approval through `request` and have no decision yet. A page omits
+   * accounts the users adapter no longer finds, and one call reads a bounded number of rows, so a
+   * page can hold fewer items than `limit`, even none, while `nextCursor` is not null. Continue
+   * until it is null.
    *
    * @example
    * ```ts

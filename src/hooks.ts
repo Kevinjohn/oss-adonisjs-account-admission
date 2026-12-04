@@ -24,6 +24,19 @@ type InvitationAccepted = (user: AccountUser, invitation: Invitation, trx: Trx) 
  * When the account already has an admission row, the approval moves onto it only if that row has
  * no decision; a recorded decision is kept and the waiting approval is discarded.
  *
+ * This hook is the only way an accepted invitation records evidence, whatever
+ * `config.invitation` says; that setting decides whether evidence gates admission and whether
+ * `admission:grant-invitation` may run. With `invitation: { required: true }` and no hook, only
+ * operator grants supply evidence.
+ *
+ * Evidence carries no scope: the first accepted invitation, from any Account Kit invitation scope,
+ * is kept and can meet the application-wide `invitation` requirement. Recording evidence does not
+ * recheck the inviter; only `{ approve: true }` checks the inviter at acceptance. When an inviter
+ * loses authority, revoke their outstanding invitations with `kit.invitations.revoke`.
+ *
+ * Evidence is permanent history while the account exists. Without approval configured, no
+ * per-user action withdraws the admission it grants; deleting the account is the per-user exit.
+ *
  * With `{ approve: true }`, also approve an account without a decision when the locked inviter
  * meets admission requirements and the approval policy allows the decision. Account Kit already
  * owns the acceptance and subject locks, so concurrent account changes can cause a PostgreSQL
