@@ -258,63 +258,73 @@ export default defineConfig({
     }
   }).timeout(commandTimeout)
 
-  test('keeps an aliased defineCommands loader and its exclusions on rerun', async ({
-    assert,
-    fs,
-  }) => {
-    const { root, run } = await fixture(fs)
-    const previousExitCode = process.exitCode
-    const filtered = "admissionCommands({ exclude: ['admission:bootstrap'] })"
-    try {
-      await run()
-      await writeFile(
-        join(root, 'adonisrc.ts'),
-        `import { defineConfig } from '@adonisjs/core/app'
-import { defineCommands as admissionCommands } from '@kevinjohn/adonisjs-account-admission/define_commands'
+  test('keeps {name} defineCommands loader and its exclusions on rerun')
+    .with([
+      {
+        name: 'an aliased',
+        binding: '{ defineCommands as admissionCommands }',
+        filtered: "admissionCommands({ exclude: ['admission:bootstrap'] })",
+      },
+      {
+        name: 'a namespace-imported',
+        binding: '* as admission',
+        filtered: "admission.defineCommands({ exclude: ['admission:bootstrap'] })",
+      },
+    ])
+    .timeout(commandTimeout)
+    .run(async ({ assert, fs }, { binding, filtered }) => {
+      const { root, run } = await fixture(fs)
+      const previousExitCode = process.exitCode
+      try {
+        await run()
+        await writeFile(
+          join(root, 'adonisrc.ts'),
+          `import { defineConfig } from '@adonisjs/core/app'
+import ${binding} from '@kevinjohn/adonisjs-account-admission/define_commands'
 export default defineConfig({
   providers: [() => import('@kevinjohn/adonisjs-account-admission/admission_provider')],
   commands: [() => import('@adonisjs/core/commands'), ${filtered}],
 })
 `
-      )
-      process.exitCode = undefined
-      await run()
-      assert.equal(process.exitCode, 0)
-      const rc = await readFile(join(root, 'adonisrc.ts'), 'utf8')
-      assert.include(rc, filtered)
-      assert.include(rc, "() => import('@adonisjs/core/commands')")
-      assert.notInclude(rc, '@kevinjohn/adonisjs-account-admission/commands')
+        )
+        process.exitCode = undefined
+        await run()
+        assert.equal(process.exitCode, 0)
+        const rc = await readFile(join(root, 'adonisrc.ts'), 'utf8')
+        assert.include(rc, filtered)
+        assert.include(rc, "() => import('@adonisjs/core/commands')")
+        assert.notInclude(rc, '@kevinjohn/adonisjs-account-admission/commands')
 
-      // Load the registry as Ace would, with the package specifiers pointing at this checkout.
-      const loadable = join(root, 'adonisrc_loadable.ts')
-      await writeFile(
-        loadable,
-        rc
-          .replace(
-            '@kevinjohn/adonisjs-account-admission/define_commands',
-            new URL('../src/define_commands.ts', import.meta.url).href
-          )
-          .replaceAll(
-            '@kevinjohn/adonisjs-account-admission/commands',
-            new URL('../commands/main.ts', import.meta.url).href
-          )
-      )
-      const { default: config } = await import(pathToFileURL(loadable).href)
-      const names: string[] = []
-      for (const entry of config.commands.slice(1)) {
-        const loader = await entry()
-        for (const { commandName } of await loader.getMetaData()) names.push(commandName)
+        // Load the registry as Ace would, with the package specifiers pointing at this checkout.
+        const loadable = join(root, 'adonisrc_loadable.ts')
+        await writeFile(
+          loadable,
+          rc
+            .replace(
+              '@kevinjohn/adonisjs-account-admission/define_commands',
+              new URL('../src/define_commands.ts', import.meta.url).href
+            )
+            .replaceAll(
+              '@kevinjohn/adonisjs-account-admission/commands',
+              new URL('../commands/main.ts', import.meta.url).href
+            )
+        )
+        const { default: config } = await import(pathToFileURL(loadable).href)
+        const names: string[] = []
+        for (const entry of config.commands.slice(1)) {
+          const loader = await entry()
+          for (const { commandName } of await loader.getMetaData()) names.push(commandName)
+        }
+        assert.deepEqual(names, [
+          'admission:approve',
+          'admission:grant-invitation',
+          'admission:revoke',
+        ])
+      } finally {
+        process.exitCode = previousExitCode
+        await rm(root, { recursive: true, force: true })
       }
-      assert.deepEqual(names, [
-        'admission:approve',
-        'admission:grant-invitation',
-        'admission:revoke',
-      ])
-    } finally {
-      process.exitCode = previousExitCode
-      await rm(root, { recursive: true, force: true })
-    }
-  }).timeout(commandTimeout)
+    })
 
   test('installs after users in the primary Lucid path, runs with foreign keys, and preserves the migration on rerun', async ({
     assert,

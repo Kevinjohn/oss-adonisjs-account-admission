@@ -92,8 +92,10 @@ async function inspectRc(source: string) {
       throw new InvalidArgumentsException('adonisrc.ts provider entries must use literal imports')
   }
 
-  // Local names bound to defineCommands, which registers a filtered Admission loader.
+  // Local names bound to defineCommands, which registers a filtered Admission loader,
+  // and namespace imports of its module (`admission.defineCommands(...)`).
   const filteredLoaders = new Set<string>()
+  const filteredNamespaces = new Set<string>()
   for (const statement of file.statements) {
     if (
       !ts.isImportDeclaration(statement) ||
@@ -103,17 +105,23 @@ async function inspectRc(source: string) {
     )
       continue
     const bindings = statement.importClause?.namedBindings
+    if (bindings && ts.isNamespaceImport(bindings)) filteredNamespaces.add(bindings.name.text)
     if (!bindings || !ts.isNamedImports(bindings)) continue
     for (const element of bindings.elements)
       if (!element.isTypeOnly && (element.propertyName ?? element.name).text === 'defineCommands')
         filteredLoaders.add(element.name.text)
   }
+  const isFilteredLoader = (callee: Expression) =>
+    ts.isIdentifier(callee)
+      ? filteredLoaders.has(callee.text)
+      : ts.isPropertyAccessExpression(callee) &&
+        ts.isIdentifier(callee.expression) &&
+        filteredNamespaces.has(callee.expression.text) &&
+        callee.name.text === 'defineCommands'
   const commandRegistered = getList('commands').some(
     (entry) =>
       literalImportPath(entry) === commandPath ||
-      (ts.isCallExpression(entry) &&
-        ts.isIdentifier(entry.expression) &&
-        filteredLoaders.has(entry.expression.text))
+      (ts.isCallExpression(entry) && isFilteredLoader(entry.expression))
   )
   // The Assembler resolves its own start directory from literal adonisrc settings.
   return {
