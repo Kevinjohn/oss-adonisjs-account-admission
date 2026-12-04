@@ -98,7 +98,11 @@ using fake = await fakeAdmission(app, {
 
 Register the Admission provider first. The default service import, class binding and alias
 share the active overrides. Calls between service methods also use overrides, so overriding
-`current` affects `require`, and overriding `decide` affects `current` and `require`. An
-`undefined` override uses the configured service member.
+`current` affects `require`. Other members read `kit` and `decide` through the service:
+overriding `decide` affects `current`, `require`, `isAdmitted` with a `trx`, and the actor
+checks of `approve`, `reject`, `revoke`, `list` and invitation approval; overriding `kit`
+affects every member that loads an account. Configuration and the database cannot be
+overridden. A getter on the overrides object is read once, at install. An `undefined`
+override uses the configured service member.
 Read members within the scope. Only one fake can be active in an application. A `using` binding
 restores the real members at scope exit, or call `fake.restore()` to restore them earlier.

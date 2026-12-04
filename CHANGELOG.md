@@ -74,6 +74,12 @@
   now runs in a short Account Kit transaction, which takes the database write lock.
 - One `list` call reads at most ten page-sized batches while skipping accounts the users adapter no
   longer finds. A page can hold no items while `nextCursor` is not null; continue until it is null.
+- A `fakeAdmission` override of `decide` or `kit` now reaches `approve`, `reject`, `revoke`,
+  `list`, the `operator` methods, invitation approval and `isAdmitted` with a `trx`, as the
+  testing documentation promised.
+- `fakeAdmission` raises `InvalidArgumentsException` for an override it would ignore: a service
+  member found only on the overrides object's prototype or as a non-enumerable property. Class
+  instances with own arrow-function fields keep working.
 
 ## 0.9.0 - 2026-12-02
 

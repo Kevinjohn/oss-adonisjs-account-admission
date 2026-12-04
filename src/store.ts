@@ -9,7 +9,8 @@ import {
 import type { Trx, UserId } from '@kevinjohn/adonisjs-account-kit/types'
 import { DateTime } from 'luxon'
 import { captureActorCredential } from './actor_credential.ts'
-import { evaluateAdmission, readAdmissionEvidence, requireApproval } from './domain.ts'
+import type { AdmissionCallDependencies } from './decisions.ts'
+import { readAdmissionEvidence, requireApproval } from './domain.ts'
 import {
   E_ADMISSION_FORBIDDEN,
   E_ADMISSION_INVALID_LIST_QUERY,
@@ -18,7 +19,6 @@ import {
 import type {
   AdmissionActorInput,
   AdmissionApprovalStatus,
-  AdmissionDependencies,
   AdmissionPage,
   AdmissionRecord,
 } from './types.ts'
@@ -207,7 +207,7 @@ function whereDecided(query: ChainableContract): void {
  * @throws Propagates other errors from the transaction or application callbacks.
  */
 export async function paginateAdmissions(
-  deps: AdmissionDependencies,
+  deps: AdmissionCallDependencies,
   input: AdmissionActorInput & {
     status?: AdmissionApprovalStatus
     cursor?: string
@@ -229,8 +229,8 @@ export async function paginateAdmissions(
     await verifyActorCredential(trx)
     const actor = await users.findById(actorId, trx)
     if (!actor) throw new E_ADMISSION_UNKNOWN_ACTOR()
-    const actorRow = await readAdmissionRow(trx, actor.id)
-    if (!evaluateAdmission(deps.config, actor, actorRow).admitted) throw new E_ADMISSION_FORBIDDEN()
+    const { admitted } = await deps.decide(actor, trx)
+    if (!admitted) throw new E_ADMISSION_FORBIDDEN()
     if ((await authorize.list(actor, { trx })) !== true) throw new E_ADMISSION_FORBIDDEN()
 
     // The cursor carries ISO 8601 UTC. Compare in the form this engine stores.

@@ -11,7 +11,12 @@ import type {
 } from '@kevinjohn/adonisjs-account-kit/types'
 import { DateTime } from 'luxon'
 import { randomUUID } from 'node:crypto'
-import { approveFromInvitation, decideAdmission, recordInviterApproval } from './decisions.ts'
+import {
+  approveFromInvitation,
+  decideAdmission,
+  recordInviterApproval,
+  type AdmissionCallDependencies,
+} from './decisions.ts'
 import {
   evaluateAdmission,
   extractEmailDomain,
@@ -106,6 +111,12 @@ export class AccountAdmission {
     return (serviceByProxy.get(service) ?? service).#deps
   }
 
+  /** Private configuration and database, with `kit` and `decide` read through the receiver. */
+  static #callDependencies(service: AccountAdmission): AdmissionCallDependencies {
+    const { db, config } = AccountAdmission.#dependencies(service)
+    return { db, config, kit: service.kit, decide: (user, trx) => service.decide(user, trx) }
+  }
+
   /** The connected Account Kit service. */
   get kit(): AccountKit {
     return AccountAdmission.#dependencies(this).kit
@@ -118,7 +129,7 @@ export class AccountAdmission {
 
   /** Record an inviter's approval inside Account Kit's acceptance transaction. */
   [recordInviterApproval](user: AccountUser, trx: Trx, inviterId: UserId): Promise<void> {
-    return approveFromInvitation(AccountAdmission.#dependencies(this), trx, user, inviterId)
+    return approveFromInvitation(AccountAdmission.#callDependencies(this), trx, user, inviterId)
   }
 
   /**
@@ -182,9 +193,9 @@ export class AccountAdmission {
 
   /**
    * Whether the user is admitted; false for an unknown user. For `authorize` and
-   * `exportAccountData` callbacks: pass their `trx` when they have one. Without `trx` the admission
-   * row is read from the primary; on SQLite a call inside an Account Kit or Admission transaction
-   * throws a `RuntimeException`.
+   * `exportAccountData` callbacks: pass their `trx` when they have one. With `trx`, the answer
+   * comes from `decide`. Without `trx` the admission row is read from the primary; on SQLite a call
+   * inside an Account Kit or Admission transaction throws a `RuntimeException`.
    *
    * @example
    * ```ts
@@ -199,6 +210,10 @@ export class AccountAdmission {
     return lookup(db, trx, async (users, admissions) => {
       const user = await this.kit.users.findById(userId, users)
       if (!user) return false
+      if (trx) {
+        const { admitted } = await this.decide(user, trx)
+        return admitted
+      }
       return evaluateAdmission(config, user, await readAdmissionRow(admissions, user.id)).admitted
     })
   }
@@ -297,7 +312,7 @@ export class AccountAdmission {
    * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
    */
   approve(input: AdmissionActorInput & { userId: UserId }): Promise<AdmissionRecord> {
-    return decideAdmission(AccountAdmission.#dependencies(this), input, 'approve')
+    return decideAdmission(AccountAdmission.#callDependencies(this), input, 'approve')
   }
 
   /**
@@ -311,7 +326,7 @@ export class AccountAdmission {
    * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
    */
   reject(input: AdmissionActorInput & { userId: UserId }): Promise<AdmissionRecord> {
-    return decideAdmission(AccountAdmission.#dependencies(this), input, 'reject')
+    return decideAdmission(AccountAdmission.#callDependencies(this), input, 'reject')
   }
 
   /**
@@ -326,7 +341,7 @@ export class AccountAdmission {
    * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
    */
   revoke(input: AdmissionActorInput & { userId: UserId }): Promise<AdmissionRecord> {
-    return decideAdmission(AccountAdmission.#dependencies(this), input, 'revoke')
+    return decideAdmission(AccountAdmission.#callDependencies(this), input, 'revoke')
   }
 
   /**
@@ -349,7 +364,7 @@ export class AccountAdmission {
       limit?: number
     }
   ): Promise<AdmissionPage> {
-    return paginateAdmissions(AccountAdmission.#dependencies(this), input)
+    return paginateAdmissions(AccountAdmission.#callDependencies(this), input)
   }
 
   /**
@@ -368,7 +383,7 @@ export class AccountAdmission {
        * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
        */
       approve: (input: { email: string }): Promise<AdmissionRecord> =>
-        applyOperatorDecision(AccountAdmission.#dependencies(this), input, 'approve'),
+        applyOperatorDecision(AccountAdmission.#callDependencies(this), input, 'approve'),
       /**
        * Revoke admission from the operator console.
        *
@@ -379,7 +394,7 @@ export class AccountAdmission {
        * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
        */
       revoke: (input: { email: string }): Promise<AdmissionRecord> =>
-        applyOperatorDecision(AccountAdmission.#dependencies(this), input, 'revoke'),
+        applyOperatorDecision(AccountAdmission.#callDependencies(this), input, 'revoke'),
       /**
        * Record operator-provided invitation evidence.
        *
@@ -391,7 +406,7 @@ export class AccountAdmission {
        * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
        */
       grantInvitation: (input: { email: string; role?: string }): Promise<AdmissionRecord> =>
-        grantOperatorInvitation(AccountAdmission.#dependencies(this), input),
+        grantOperatorInvitation(AccountAdmission.#callDependencies(this), input),
       /**
        * Issues an operator invitation and an approval waiting for the account it creates; that
        * account lands admitted once its invitation evidence is recorded. The approval attaches
@@ -406,7 +421,7 @@ export class AccountAdmission {
        * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
        */
       bootstrap: (input: { email: string; role: string }): Promise<OperatorInviteResult> =>
-        bootstrapOperatorInvitation(AccountAdmission.#dependencies(this), input),
+        bootstrapOperatorInvitation(AccountAdmission.#callDependencies(this), input),
       /**
        * Deletes the waiting approval for `email`; returns whether there was one.
        * The Account Kit invitation remains usable.

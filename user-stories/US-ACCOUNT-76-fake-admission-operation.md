@@ -12,7 +12,7 @@ As an application developer, I want to replace a selected Admission service memb
 
 - Supply the application and the partial service members to substitute. Overrides apply when the service member is read inside the scope, including through the default service import, the `AccountAdmission` binding and its `admission` alias.
 - Choose the member your caller invokes. The admission middleware calls `require`. An unoverridden method is bound to the proxy, so internal calls through `this` can use overridden members.
-- A missing provider or a second concurrent fake for the same app raises a runtime exception. Keep tests that share an app sequential during a fake's lifetime.
+- A missing provider or a second concurrent fake for the same app raises a runtime exception. A member supplied only through a prototype or as a non-enumerable property raises `InvalidArgumentsException`. Keep tests that share an app sequential during a fake's lifetime.
 - A `using` binding restores the original service on scope exit, including failure. Call `restore()` to restore earlier. Subsequent disposal of that handle has no effect.
 
 ## User flow

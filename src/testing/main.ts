@@ -7,7 +7,8 @@ export type { AdmissionFake, AdmissionOverrides }
 
 /**
  * Replaces selected Account Admission members for one test scope and restores the configured
- * service when the returned handle is disposed or `restore()` is called.
+ * service when the returned handle is disposed or `restore()` is called. Other members read
+ * `kit` and `decide` through the service, so overriding them changes those members too.
  *
  * @example
  * ```ts
@@ -18,6 +19,9 @@ export type { AdmissionFake, AdmissionOverrides }
  *   isAdmitted: async () => false,
  * })
  * ```
+ *
+ * @throws {InvalidArgumentsException} If a service member is on `overrides` only through its
+ * prototype or as a non-enumerable property; the fake would not apply it.
  */
 export async function fakeAdmission(
   app: ApplicationService,
