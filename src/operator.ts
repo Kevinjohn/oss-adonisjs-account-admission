@@ -15,7 +15,7 @@ import {
   E_ADMISSION_INVITATION_DISABLED,
   E_ADMISSION_USER_NOT_FOUND,
 } from './errors.ts'
-import { withAdmissionEvent } from './events.ts'
+import { withAdmissionNotification } from './notifications.ts'
 import {
   admissionTable,
   readAdmissionRow,
@@ -57,7 +57,7 @@ export async function applyOperatorDecision(
 ): Promise<AdmissionRecord> {
   requireApproval(deps.config)
   const operationId = randomUUID()
-  return withAdmissionEvent(
+  return withAdmissionNotification(
     deps.config,
     (capture) =>
       new TransactionManager(deps.db).run(async (trx) => {
@@ -87,7 +87,7 @@ export async function grantOperatorInvitation(
   if (!deps.config.invitation) throw new E_ADMISSION_INVITATION_DISABLED()
   if (input.role !== undefined) requireRole(input.role)
   const operationId = randomUUID()
-  return withAdmissionEvent(
+  return withAdmissionNotification(
     deps.config,
     (capture) =>
       new TransactionManager(deps.db).run(async (trx) => {
