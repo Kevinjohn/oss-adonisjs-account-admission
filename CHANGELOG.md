@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Approval decisions, approval requests and `list` status filters read an incomplete stored
+  decision (missing decision time or a valid actor) as no decision, as the admission gate does.
+  Invitation approval still skips such a row.
+
 ## 0.9.0 - 2026-12-02
 
 - Use `defineCommands({ exclude })` from `@kevinjohn/adonisjs-account-admission/define_commands`

@@ -20,6 +20,7 @@ import {
   extractEmailDomain,
   isDomainAllowed,
   normalizeEmail,
+  readAdmissionEvidence,
   requireApproval,
 } from './domain.ts'
 import { E_ADMISSION_REQUIRED } from './errors.ts'
@@ -235,8 +236,9 @@ export class AccountAdmission {
           if (!user) throw new E_ACCOUNT_KIT_INVALID_SESSION()
           let row = await readAdmissionRow(trx, user.id)
           const firstRequest = !row || row.requested_at === null
-          // A decided account has nothing for an approver to act on.
-          const undecided = !row || row.approval_status === null
+          // A decided account has nothing for an approver to act on. An incomplete stored decision
+          // is no decision, as for the gate.
+          const undecided = readAdmissionEvidence(row).approval === null
           if (firstRequest && undecided) {
             const now = sqlTimestamp(trx, DateTime.utc())
             row = await upsertAdmissionRow(trx, user.id, { requested_at: now }, now)

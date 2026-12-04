@@ -1,5 +1,6 @@
 import { RuntimeException } from '@adonisjs/core/exceptions'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
+import type { ChainableContract } from '@adonisjs/lucid/types/querybuilder'
 import {
   readIsoTimestamp,
   sqlTimestamp,
@@ -150,6 +151,24 @@ export async function upsertAdmissionRow(
 const statuses: readonly AdmissionApprovalStatus[] = ['pending', 'approved', 'rejected', 'revoked']
 
 /**
+ * A complete stored decision, as `readAdmissionEvidence` reads it. Every term is true or false,
+ * never unknown, so `NOT` keeps rows whose decision columns are null.
+ */
+function whereDecided(query: ChainableContract): void {
+  query
+    .whereNotNull('approval_status')
+    .whereNotNull('approval_decided_at')
+    .whereNotNull('approval_actor_kind')
+    .where((actor) =>
+      actor
+        .where('approval_actor_kind', 'user')
+        .orWhere((operator) =>
+          operator.where('approval_actor_kind', 'operator').whereNull('approval_actor_id')
+        )
+    )
+}
+
+/**
  * Admission records ordered by creation, after `authorize.list` allows the actor. `pending` lists
  * people who asked and have no decision; omit `status` for every record.
  *
@@ -200,8 +219,8 @@ export async function paginateAdmissions(
         .orderBy('created_at', 'asc')
         .orderBy('id', 'asc')
         .limit(limit + 1)
-      if (status === 'pending') query.whereNotNull('requested_at').whereNull('approval_status')
-      else if (status) query.where('approval_status', status)
+      if (status === 'pending') query.whereNotNull('requested_at').whereNot(whereDecided)
+      else if (status) query.where('approval_status', status).where(whereDecided)
       if (position) {
         const { createdAt, id } = position
         query.where((builder) =>

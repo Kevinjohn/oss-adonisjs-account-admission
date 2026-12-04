@@ -56,6 +56,8 @@ export function withInvitationEvidence(
     if (!bootstrapClaimed) {
       if (!readAdmissionEvidence(existing).invitation)
         await upsertAdmissionRow(trx, user.id, evidence, now)
+      // The raw column on purpose: an incomplete rejected or revoked decision is never approved
+      // automatically, although the gate and operator decisions treat it as no decision.
       if (approve && invitation.inviterId !== null && !existing?.approval_status) {
         const admission = await app.container.make('admission')
         await admission[recordInviterApproval](user, trx, invitation.inviterId)

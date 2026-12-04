@@ -3,7 +3,7 @@ import type { AccountUser, Trx, UserId } from '@kevinjohn/adonisjs-account-kit/t
 import { DateTime } from 'luxon'
 import { randomUUID } from 'node:crypto'
 import { captureActorCredential } from './actor_credential.ts'
-import { evaluateAdmission, requireApproval } from './domain.ts'
+import { evaluateAdmission, readAdmissionEvidence, requireApproval } from './domain.ts'
 import {
   E_ADMISSION_CONFLICT,
   E_ADMISSION_FORBIDDEN,
@@ -68,7 +68,10 @@ export function approvalDecisionValues<Transition extends AdmissionTransition>(
   }
 }
 
-/** Apply a transition to the locked subject and return the updated record. */
+/**
+ * Apply a transition to the locked subject and return the updated record. The start state is the
+ * approval the gate reads, so an incomplete stored decision counts as no decision.
+ */
 export async function applyTransition(
   trx: Trx,
   subject: AccountUser,
@@ -77,7 +80,8 @@ export async function applyTransition(
 ): Promise<AdmissionRecord> {
   const row = await readAdmissionRow(trx, subject.id)
   const now = sqlTimestamp(trx, DateTime.utc())
-  const values = approvalDecisionValues(row?.approval_status ?? null, transition, actor, now)
+  const from = readAdmissionEvidence(row).approval?.status ?? null
+  const values = approvalDecisionValues(from, transition, actor, now)
   const updated = await upsertAdmissionRow(trx, subject.id, values, now)
   return toAdmissionRecord(updated, subject.email)
 }
