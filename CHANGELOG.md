@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Rerunning configure keeps a `defineCommands({ exclude })` entry imported from
+  `@kevinjohn/adonisjs-account-admission/define_commands`, including under an alias, and no
+  longer adds the full command loader beside it.
+
 ## 0.9.0 - 2026-12-02
 
 - Use `defineCommands({ exclude })` from `@kevinjohn/adonisjs-account-admission/define_commands`

@@ -7,10 +7,14 @@ import { planAdmissionMigration, readAppFile } from './src/migration_setup.ts'
 import { stubsRoot } from './stubs/main.ts'
 
 const commandPath = '@kevinjohn/adonisjs-account-admission/commands'
+const defineCommandsPath = '@kevinjohn/adonisjs-account-admission/define_commands'
 const providerPath = '@kevinjohn/adonisjs-account-admission/admission_provider'
 const middlewarePath = '@kevinjohn/adonisjs-account-admission/middleware/admission'
 
-/** Assembler compares command text verbatim. Accept existing registrations with either quote style. */
+/**
+ * Assembler compares command text verbatim. Accept existing registrations with either quote style,
+ * and a `defineCommands` call imported from the package, so a rerun keeps its exclusions.
+ */
 async function inspectRc(source: string) {
   const ts = await import('typescript')
   const file = ts.createSourceFile('adonisrc.ts', source, ts.ScriptTarget.Latest)
@@ -88,8 +92,28 @@ async function inspectRc(source: string) {
       throw new InvalidArgumentsException('adonisrc.ts provider entries must use literal imports')
   }
 
+  // Local names bound to defineCommands, which registers a filtered Admission loader.
+  const filteredLoaders = new Set<string>()
+  for (const statement of file.statements) {
+    if (
+      !ts.isImportDeclaration(statement) ||
+      !ts.isStringLiteral(statement.moduleSpecifier) ||
+      statement.moduleSpecifier.text !== defineCommandsPath ||
+      statement.importClause?.isTypeOnly
+    )
+      continue
+    const bindings = statement.importClause?.namedBindings
+    if (!bindings || !ts.isNamedImports(bindings)) continue
+    for (const element of bindings.elements)
+      if (!element.isTypeOnly && (element.propertyName ?? element.name).text === 'defineCommands')
+        filteredLoaders.add(element.name.text)
+  }
   const commandRegistered = getList('commands').some(
-    (entry) => literalImportPath(entry) === commandPath
+    (entry) =>
+      literalImportPath(entry) === commandPath ||
+      (ts.isCallExpression(entry) &&
+        ts.isIdentifier(entry.expression) &&
+        filteredLoaders.has(entry.expression.text))
   )
   // The Assembler resolves its own start directory from literal adonisrc settings.
   return {
