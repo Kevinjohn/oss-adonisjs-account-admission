@@ -671,6 +671,51 @@ test.group('admission bootstrap', (group) => {
   }
 
   if (locksRows) {
+    test('a bootstrap sweeps in the same row order as a concurrent sweep', async ({ assert }) => {
+      const { admission } = await setup()
+      // Two stale waiting rows whose invitations are gone, the other address scanned first.
+      const stale = async (email: string, invitationId: number) => {
+        await kit.db.table('account_admissions').insert({
+          user_id: null,
+          bootstrap_email: email,
+          invitation_id: invitationId,
+          approval_status: 'approved',
+          approval_actor_kind: 'operator',
+          approval_decided_at: dbTime(kit),
+          created_at: dbTime(kit),
+          updated_at: dbTime(kit),
+        })
+        const row = await waiting().where('bootstrap_email', email).first()
+        return row.id as number
+      }
+      const other = await stale('other@example.test', 9001)
+      const own = await stale('boss@example.test', 9002)
+
+      // A concurrent sweep that has locked the other row and next deletes this address's row.
+      const sweep = await kit.db.transaction()
+      let bootstrap: Promise<unknown> | undefined
+      try {
+        const { rows } = await sweep.rawQuery('select pg_backend_pid() as id').exec()
+        await sweep.from('account_admissions').where('id', other).forUpdate().first()
+        bootstrap = admission.operator.bootstrap({ email: 'boss@example.test', role: 'owner' })
+        void bootstrap.catch(() => {})
+        await waitForBlockedBy(kit, assert, String(rows[0].id))
+        await sweep.from('account_admissions').where('id', own).delete()
+        await sweep.commit()
+      } catch (error) {
+        if (!sweep.isCompleted) await sweep.rollback()
+        throw error
+      } finally {
+        await bootstrap?.catch(() => {})
+      }
+      const issued = (await bootstrap) as Awaited<ReturnType<typeof admission.operator.bootstrap>>
+      assert.deepEqual(
+        // eslint-disable-next-line @unicorn/no-await-expression-member -- Assert the result at the call site.
+        (await waiting()).map((row) => [row.bootstrap_email, row.invitation_id]),
+        [['boss@example.test', issued.invitation.id]]
+      )
+    })
+
     for (const existing of [false, true]) {
       test(`serializes overlapping writers for an ${existing ? 'existing' : 'absent'} invitation key`, async ({
         assert,

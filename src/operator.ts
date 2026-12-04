@@ -147,8 +147,10 @@ export async function bootstrapOperatorInvitation(
     deliver: 'print',
     onIssuedTransaction: async (invitation, trx) => {
       const now = sqlTimestamp(trx, DateTime.utc())
-      await trx.from(admissionTable).where('bootstrap_email', email).whereNull('user_id').delete()
+      // Sweep first: it locks rows in the same order as a concurrent sweep, so neither waits on
+      // a row the other already holds. The delete then touches only this address's live row.
       await deleteStaleBootstrapApprovals(trx, now)
+      await trx.from(admissionTable).where('bootstrap_email', email).whereNull('user_id').delete()
       await trx.table(admissionTable).insert({
         user_id: null,
         bootstrap_email: email,
