@@ -11,6 +11,10 @@ import { dbTime } from './helpers/db_time.ts'
 import { renderAdmissionMigration, useAdmissionApp } from './helpers/admission_schema.ts'
 
 const exampleMigration = new URL('./helpers/legacy_admission_migration.ts', import.meta.url)
+const addedIndexes = [
+  'account_admissions_approval_actor_id_index',
+  'account_admissions_status_created_at_id_index',
+]
 
 async function migrate(kit: TestApp, migrationsPath: string, direction: 'up' | 'down') {
   kit.db.config.connections.test.migrations!.paths = [migrationsPath]
@@ -168,11 +172,11 @@ test.group('admission migration compatibility', () => {
       await proveAdmissionConstraints(kit, 'rendered', true)
       assert.exists(renderedSchema.columns.approval_actor_kind)
       assert.deepEqual(renderedSchema, {
-        ...committedSchema,
         columns: {
           ...committedSchema.columns,
           approval_actor_kind: renderedSchema.columns.approval_actor_kind,
         },
+        indexes: [...committedSchema.indexes, ...addedIndexes].sort(),
       })
     } finally {
       await kit.db.connection().schema.dropTableIfExists('account_admissions')
@@ -252,6 +256,41 @@ test.group('admission row integrity', (group) => {
       )
     await kit.db.table('account_admissions').insert(bootstrap)
     assert.lengthOf(await kit.db.from('account_admissions'), 1)
+  })
+
+  test('indexes status-filtered pages and approver cleanup', async ({ assert }) => {
+    const { indexes } = await admissionSnapshot(kit)
+    for (const index of addedIndexes) assert.include(indexes, index)
+    // The query plan check needs SQLite's EXPLAIN QUERY PLAN output.
+    if (process.env.DB_CLIENT === 'pg') return
+
+    const plan = async (query: { toSQL(): { toNative(): { sql: string; bindings: unknown } } }) => {
+      const { sql, bindings } = query.toSQL().toNative()
+      const rows: Array<{ detail: string }> = await kit.db
+        .rawQuery(`EXPLAIN QUERY PLAN ${sql}`, bindings as readonly unknown[])
+        .exec()
+      return rows.map(({ detail }) => detail).join('\n')
+    }
+    // The shapes of the status-filtered list page and of withAdmissionCleanup's approver update.
+    const page = kit.db
+      .from('account_admissions')
+      .whereNotNull('user_id')
+      .where('approval_status', 'approved')
+      .orderBy('created_at', 'asc')
+      .orderBy('id', 'asc')
+      .limit(11)
+    assert.match(
+      await plan(page),
+      /USING (COVERING )?INDEX account_admissions_status_created_at_id_index/
+    )
+    const cleanup = kit.db
+      .from('account_admissions')
+      .where('approval_actor_id', 1)
+      .update({ approval_actor_id: null })
+    assert.match(
+      await plan(cleanup),
+      /USING (COVERING )?INDEX account_admissions_approval_actor_id_index/
+    )
   })
 
   test('keeps deleted-approver provenance distinct from an operator decision', async ({

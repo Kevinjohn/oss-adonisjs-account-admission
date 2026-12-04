@@ -7,6 +7,35 @@
   longer adds the full command loader beside it.
 - Configure warns when it ignores `--users-table` or `--user-id-type` because an admission
   migration already exists, and says how to regenerate or migrate forward.
+- The generated migration indexes approval status pages and approver cleanup on account
+  deletion. Existing installs keep working without them; to add them, create an application
+  migration such as:
+
+  ```ts
+  import { BaseSchema } from '@adonisjs/lucid/schema'
+
+  export default class extends BaseSchema {
+    async up() {
+      this.schema.alterTable('account_admissions', (table) => {
+        table.index(
+          ['approval_status', 'created_at', 'id'],
+          'account_admissions_status_created_at_id_index'
+        )
+        table.index(['approval_actor_id'], 'account_admissions_approval_actor_id_index')
+      })
+    }
+
+    async down() {
+      this.schema.alterTable('account_admissions', (table) => {
+        table.dropIndex(
+          ['approval_status', 'created_at', 'id'],
+          'account_admissions_status_created_at_id_index'
+        )
+        table.dropIndex(['approval_actor_id'], 'account_admissions_approval_actor_id_index')
+      })
+    }
+  }
+  ```
 
 ## 0.9.0 - 2026-12-02
 
