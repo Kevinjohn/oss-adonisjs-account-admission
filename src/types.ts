@@ -200,7 +200,10 @@ export interface AdmissionDependencies {
   config: ResolvedAdmissionConfig
 }
 
-/** One page of admission records and the cursor for the next, or null. */
+/**
+ * One page of admission records and the cursor for the next, or null. A page can hold fewer items
+ * than the limit, even none, while `nextCursor` is not null; only a null cursor ends the listing.
+ */
 export interface AdmissionPage {
   items: AdmissionRecord[]
   nextCursor: string | null

@@ -148,6 +148,9 @@ export async function upsertAdmissionRow(
   return (await readAdmissionRow(trx, userId))!
 }
 
+/** The most page-sized batches one `list` call reads while skipping missing accounts. */
+const MAX_LIST_BATCHES = 10
+
 const statuses: readonly AdmissionApprovalStatus[] = ['pending', 'approved', 'rejected', 'revoked']
 
 /**
@@ -170,7 +173,9 @@ function whereDecided(query: ChainableContract): void {
 
 /**
  * Admission records ordered by creation, after `authorize.list` allows the actor. `pending` lists
- * people who asked and have no decision; omit `status` for every record.
+ * people who asked and have no decision; omit `status` for every record. A page skips accounts the
+ * users adapter no longer finds, so it can hold fewer items than `limit`, or none, while
+ * `nextCursor` is not null.
  *
  * @throws {InvalidArgumentsException} If approval is disabled.
  * @throws {E_ADMISSION_INVALID_LIST_QUERY} If a filter, limit or cursor is invalid.
@@ -212,7 +217,7 @@ export async function paginateAdmissions(
       createdAt: sqlTimestamp(trx, DateTime.fromISO(initialPosition.createdAt, { zone: 'utc' })),
       id: initialPosition.id,
     }
-    while (true) {
+    for (let batch = 1; ; batch++) {
       const query = trx
         .from(admissionTable)
         .whereNotNull('user_id')
@@ -243,7 +248,10 @@ export async function paginateAdmissions(
       const createdAt = readIsoTimestamp(last.created_at)
       if (createdAt === null)
         throw new RuntimeException('Cannot paginate admissions with a missing creation timestamp')
-      if (items.length) return { items, nextCursor: encodeKeysetCursor(createdAt, last.id) }
+      // Bound the work of one call, which holds the actor lock: stop after a few batches of
+      // missing accounts and let the caller continue from the cursor.
+      if (items.length || batch === MAX_LIST_BATCHES)
+        return { items, nextCursor: encodeKeysetCursor(createdAt, last.id) }
       position = { createdAt: last.created_at, id: last.id }
     }
   })

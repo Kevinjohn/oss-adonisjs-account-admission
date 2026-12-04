@@ -324,7 +324,9 @@ export class AccountAdmission {
 
   /**
    * Admission records a page at a time, after `authorize.list` allows the locked actor.
-   * A live credential is revalidated under the account lock.
+   * A live credential is revalidated under the account lock. A page omits accounts the users
+   * adapter no longer finds, and one call reads a bounded number of rows, so a page can hold fewer
+   * items than `limit`, even none, while `nextCursor` is not null. Continue until it is null.
    *
    * @example
    * ```ts

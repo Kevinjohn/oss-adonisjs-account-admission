@@ -10,7 +10,7 @@ As an admitted approver, I want to page through admission records so that I can 
 
 ## Acceptance criteria
 
-- Omitted status includes all attached accounts with records. `pending` includes only requested, undecided accounts; other filters are approved, rejected and revoked. Limit defaults to 25 and accepts integers 1–100. Reuse the opaque `nextCursor`, or stop at `null`. Ordering is by creation time then row ID. Deleted accounts are omitted without refilling a partially populated page. The service advances past an all-missing batch when more rows exist. An empty page ends pagination. Invalid filters or cursors refuse the request.
+- Omitted status includes all attached accounts with records. `pending` includes only requested, undecided accounts; other filters are approved, rejected and revoked. Limit defaults to 25 and accepts integers 1–100. Reuse the opaque `nextCursor`, or stop at `null`. Ordering is by creation time then row ID. Deleted accounts are omitted without refilling a partially populated page. The service advances past an all-missing batch when more rows exist, for at most ten batches per call; a page can then be empty with a non-null `nextCursor`. Only a null cursor ends pagination. Invalid filters or cursors refuse the request.
 
 - For a live Account Kit session, capture the guard input and verify it on the queue read's transaction. A stale credential raises `E_ACCOUNT_KIT_INVALID_SESSION` before Admission evaluates the authorization policy.
 
@@ -46,8 +46,8 @@ flowchart TD
   D -->|Unknown actor| U["Throw E_ADMISSION_UNKNOWN_ACTOR"]
   D -->|Allowed| E["Query bound rows in creation and ID order with captured filters"]
   E --> F["Resolve accounts for the page and skip missing accounts"]
-  F -->|All missing, more rows| E
-  F -->|No more rows or a nonempty page| G["Return items and nextCursor after the transaction"]
+  F -->|All missing, more rows, under ten batches| E
+  F -->|No more rows, a nonempty page or ten batches read| G["Return items and nextCursor after the transaction"]
   G -->|Transaction cleanup fails after commit| Z["Propagate E_ACCOUNT_KIT_POST_COMMIT"]
 ```
 

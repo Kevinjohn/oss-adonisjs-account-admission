@@ -8,6 +8,8 @@
 - `isAdmitted` and `record` without `trx` read the admission row from the primary, never a read
   replica. On SQLite, such a call inside an Account Kit or Admission transaction throws a
   `RuntimeException` at once instead of waiting for the connection.
+- One `list` call reads at most ten page-sized batches while skipping accounts the users adapter no
+  longer finds. A page can hold no items while `nextCursor` is not null; continue until it is null.
 
 ## 0.9.0 - 2026-12-02
 
