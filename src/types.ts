@@ -136,6 +136,14 @@ export interface AdmissionMiddlewareOptions {
 /** Every configured requirement must be met. Configure at least one required rule. */
 export interface AdmissionConfig {
   domains?: AdmissionDomainConfig
+  /**
+   * Invitation evidence. `required: true` gates admission on it; `required: false` keeps it
+   * optional. Either value allows `admission:grant-invitation`; omit it to refuse operator grants
+   * and leave evidence out of admission. This setting does not record anything: evidence from an
+   * accepted invitation is recorded only when Account Kit's `onInvitationAccepted` is wired through
+   * `withInvitationEvidence`. With `required: true` and no hook, only `admission:grant-invitation`
+   * supplies evidence.
+   */
   invitation?: { required: boolean }
   approval?: { required: true; authorize: AdmissionAuthorizeCallbacks }
   /** Builds the middleware guard when the configuration resolves. */

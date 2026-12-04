@@ -14,6 +14,11 @@ type InvitationAccepted = (user: AccountUser, invitation: Invitation, trx: Trx) 
  * runs `next`. A throwing `next` rolls back the evidence and the account together. Evidence already
  * on the account is kept: the first invitation is the history.
  *
+ * This hook is the only way an accepted invitation records evidence, whatever
+ * `config.invitation` says; that setting decides whether evidence gates admission and whether
+ * `admission:grant-invitation` may run. With `invitation: { required: true }` and no hook, only
+ * operator grants supply evidence.
+ *
  * With `{ approve: true }`, also approve an account without a decision when the locked inviter
  * meets admission requirements and the approval policy allows the decision. Account Kit already
  * owns the acceptance and subject locks, so concurrent account changes can cause a PostgreSQL
