@@ -3,7 +3,7 @@ import { test } from '@japa/runner'
 import { withInvitationEvidence } from '../src/hooks.ts'
 import { TransactionManager } from '@kevinjohn/adonisjs-account-kit/transaction'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
-import { E_ADMISSION_CONFLICT } from '../src/errors.ts'
+import { E_ADMISSION_APPROVAL_DISABLED, E_ADMISSION_CONFLICT } from '../src/errors.ts'
 import {
   E_ACCOUNT_KIT_CAPABILITY_DISABLED,
   E_ACCOUNT_KIT_EMAIL_ALREADY_REGISTERED,
@@ -142,6 +142,79 @@ test.group('admission bootstrap', (group) => {
     assert.lengthOf(await waiting(), 0)
   })
 
+  const expire = (invitationId: number) =>
+    kit.db
+      .from('account_invitations')
+      .where('id', invitationId)
+      .update({ expires_at: dbTime(kit, DateTime.utc().minus({ days: 1 })) })
+  // eslint-disable-next-line @unicorn/no-await-expression-member -- Read the column at the call site.
+  const waitingEmails = async () => (await waiting()).map((row) => row.bootstrap_email).sort()
+
+  test('a bootstrap drops waiting approvals whose invitation expired and keeps live ones', async ({
+    assert,
+  }) => {
+    const { admission } = await setup()
+    await admission.operator.bootstrap({ email: 'live@example.test', role: 'owner' })
+    const stale = await admission.operator.bootstrap({ email: 'stale@example.test', role: 'owner' })
+    await expire(stale.invitation.id)
+    await admission.operator.bootstrap({ email: 'next@example.test', role: 'owner' })
+    assert.deepEqual(await waitingEmails(), ['live@example.test', 'next@example.test'])
+  })
+
+  test('a bootstrap keeps a waiting approval whose invitation expired under a minute ago', async ({
+    assert,
+  }) => {
+    const { admission } = await setup()
+    const recent = await admission.operator.bootstrap({
+      email: 'recent@example.test',
+      role: 'owner',
+    })
+    await kit.db
+      .from('account_invitations')
+      .where('id', recent.invitation.id)
+      .update({ expires_at: dbTime(kit, DateTime.utc().minus({ seconds: 30 })) })
+    await admission.operator.bootstrap({ email: 'next@example.test', role: 'owner' })
+    assert.deepEqual(await waitingEmails(), ['next@example.test', 'recent@example.test'])
+  })
+
+  test('accepting any invitation drops stale waiting approvals for other addresses', async ({
+    assert,
+  }) => {
+    const { account, admission, recorder } = await setup()
+    const inviter = await insertUser(kit, { email: 'kyle.rayner@example.test' })
+    await admission.operator.bootstrap({ email: 'live@example.test', role: 'owner' })
+    const stale = await admission.operator.bootstrap({ email: 'stale@example.test', role: 'owner' })
+    await expire(stale.invitation.id)
+    await account.invitations.send({
+      actorId: inviter.id,
+      email: 'member@example.test',
+      role: 'member',
+    })
+    await account.invitations.accept({
+      token: tokenFrom(recorder.calls.at(-1)!.args[1]),
+      password: 'memberPassword1',
+    })
+    assert.deepEqual(await waitingEmails(), ['live@example.test'])
+  })
+
+  test('operator approval recovers a bootstrap accepted without the evidence hook', async ({
+    assert,
+  }) => {
+    const { account, admission } = await makeAdmission(kit, allRequirements)
+    await admission.operator.bootstrap({ email: 'live@example.test', role: 'owner' })
+    const issued = await admission.operator.bootstrap({ email: 'boss@example.test', role: 'owner' })
+    const user = await account.invitations.accept({
+      token: tokenFrom(issued.url),
+      password: 'ownerPassword1',
+    })
+    assert.isFalse(await admission.isAdmitted(user.id))
+    assert.deepEqual(await waitingEmails(), ['boss@example.test', 'live@example.test'])
+
+    const record = await admission.operator.approve({ email: 'boss@example.test' })
+    assert.equal(record.approval?.status, 'approved')
+    assert.deepEqual(await waitingEmails(), ['live@example.test'])
+  })
+
   test('cancels only the waiting approval, leaving the replacement link usable', async ({
     assert,
   }) => {
@@ -196,11 +269,14 @@ test.group('admission bootstrap', (group) => {
     const issued = await enabled.operator.bootstrap({ email, role: 'owner' })
     const { admission } = await makeAdmission(kit, { domains: { allowed: ['example.test'] } })
 
-    await assert.rejects(
-      () => admission.operator.cancelBootstrap({ email }),
-      InvalidArgumentsException,
-      /Admission approval is disabled/
-    )
+    const error = await admission.operator
+      .cancelBootstrap({ email })
+      .catch((caught: unknown) => caught)
+    assert.instanceOf(error, E_ADMISSION_APPROVAL_DISABLED)
+    assert.instanceOf(error, InvalidArgumentsException)
+    assert.propertyVal(error, 'code', 'E_INVALID_ARGUMENTS_EXCEPTION')
+    assert.propertyVal(error, 'status', 500)
+    assert.propertyVal(error, 'message', 'Admission approval is disabled')
     const pending = await waiting().first()
     assert.equal(pending?.invitation_id, issued.invitation.id)
   })
@@ -307,6 +383,68 @@ test.group('admission bootstrap', (group) => {
     assert.equal(row.invitation_source, 'invitation')
     assert.isNull(row.approval_status)
     assert.lengthOf(await waiting(), 1)
+  })
+
+  const withRegistration = () =>
+    makeAdmission(kit, allRequirements, {
+      onInvitationAccepted: withInvitationEvidence(),
+      enabled: ['registration', 'emailVerification', 'invitations'],
+    })
+
+  // Registers the address after its bootstrap, then activates it, consuming the issued invitation.
+  async function activateAfter(
+    service: Awaited<ReturnType<typeof withRegistration>>,
+    email: string,
+    beforeActivation: (userId: number) => Promise<void>
+  ) {
+    const { account, recorder } = service
+    const user = await account.registration.register({ email, password: 'ownerPassword1' })
+    await beforeActivation(user.id as number)
+    const link = recorder.calls.findLast((call) => call.method === 'accountActivationProvision')
+    await account.emailVerification.complete({
+      token: tokenFrom(link!.args[1]),
+      password: 'ownerPassword1',
+    })
+    return user
+  }
+
+  test('activation attaches the bootstrap approval to an existing row without a decision', async ({
+    assert,
+  }) => {
+    const service = await withRegistration()
+    const { admission } = service
+    const email = 'diana.prince@example.test'
+    const issued = await admission.operator.bootstrap({ email, role: 'owner' })
+    const pending = await waiting().first()
+    const user = await activateAfter(service, email, async () => {
+      await admission.operator.grantInvitation({ email })
+    })
+    assert.lengthOf(await kit.db.from('account_invitations').where('id', issued.invitation.id), 0)
+    const row = await kit.db.from('account_admissions').where('user_id', user.id).first()
+    assert.deepEqual(
+      [row.invitation_source, row.approval_status, row.approval_actor_kind, row.approval_actor_id],
+      ['operator', 'approved', 'operator', null]
+    )
+    assert.deepEqual(row.approval_decided_at, pending.approval_decided_at)
+    assert.isTrue(await admission.isAdmitted(user.id))
+    assert.lengthOf(await waiting(), 0)
+  })
+
+  test('activation keeps an existing decision and discards the bootstrap approval', async ({
+    assert,
+  }) => {
+    const service = await withRegistration()
+    const { admission } = service
+    const email = 'zatanna.zatara@example.test'
+    await admission.operator.bootstrap({ email, role: 'owner' })
+    const user = await activateAfter(service, email, async (userId) => {
+      await admission.operator.grantInvitation({ email })
+      await writeAdmissionRow(kit, userId, { invited: true, approval: 'rejected' })
+    })
+    const record = await admission.record(user.id)
+    assert.equal(record?.approval?.status, 'rejected')
+    assert.isFalse(await admission.isAdmitted(user.id))
+    assert.lengthOf(await waiting(), 0)
   })
 
   test('refuses a registered address, a bad role or address, and writes nothing', async ({
@@ -549,6 +687,51 @@ test.group('admission bootstrap', (group) => {
   }
 
   if (locksRows) {
+    test('a bootstrap sweeps in the same row order as a concurrent sweep', async ({ assert }) => {
+      const { admission } = await setup()
+      // Two stale waiting rows whose invitations are gone, the other address scanned first.
+      const stale = async (email: string, invitationId: number) => {
+        await kit.db.table('account_admissions').insert({
+          user_id: null,
+          bootstrap_email: email,
+          invitation_id: invitationId,
+          approval_status: 'approved',
+          approval_actor_kind: 'operator',
+          approval_decided_at: dbTime(kit),
+          created_at: dbTime(kit),
+          updated_at: dbTime(kit),
+        })
+        const row = await waiting().where('bootstrap_email', email).first()
+        return row.id as number
+      }
+      const other = await stale('other@example.test', 9001)
+      const own = await stale('boss@example.test', 9002)
+
+      // A concurrent sweep that has locked the other row and next deletes this address's row.
+      const sweep = await kit.db.transaction()
+      let bootstrap: Promise<unknown> | undefined
+      try {
+        const { rows } = await sweep.rawQuery('select pg_backend_pid() as id').exec()
+        await sweep.from('account_admissions').where('id', other).forUpdate().first()
+        bootstrap = admission.operator.bootstrap({ email: 'boss@example.test', role: 'owner' })
+        void bootstrap.catch(() => {})
+        await waitForBlockedBy(kit, assert, String(rows[0].id))
+        await sweep.from('account_admissions').where('id', own).delete()
+        await sweep.commit()
+      } catch (error) {
+        if (!sweep.isCompleted) await sweep.rollback()
+        throw error
+      } finally {
+        await bootstrap?.catch(() => {})
+      }
+      const issued = (await bootstrap) as Awaited<ReturnType<typeof admission.operator.bootstrap>>
+      assert.deepEqual(
+        // eslint-disable-next-line @unicorn/no-await-expression-member -- Assert the result at the call site.
+        (await waiting()).map((row) => [row.bootstrap_email, row.invitation_id]),
+        [['boss@example.test', issued.invitation.id]]
+      )
+    })
+
     for (const existing of [false, true]) {
       test(`serializes overlapping writers for an ${existing ? 'existing' : 'absent'} invitation key`, async ({
         assert,

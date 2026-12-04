@@ -4,7 +4,13 @@ import type { AccountUser, Invitation, Trx } from '@kevinjohn/adonisjs-account-k
 import { DateTime } from 'luxon'
 import { recordInviterApproval } from './decisions.ts'
 import { readAdmissionEvidence } from './domain.ts'
-import { admissionTable, readAdmissionRow, upsertAdmissionRow, type UserBound } from './store.ts'
+import {
+  admissionTable,
+  deleteStaleBootstrapApprovals,
+  readAdmissionRow,
+  upsertAdmissionRow,
+  type UserBound,
+} from './store.ts'
 import type { AdmissionInvitationEvidenceOptions } from './types.ts'
 
 type InvitationAccepted = (user: AccountUser, invitation: Invitation, trx: Trx) => Promise<void>
@@ -13,6 +19,10 @@ type InvitationAccepted = (user: AccountUser, invitation: Invitation, trx: Trx) 
  * Returns an `onInvitationAccepted` callback that records invitation evidence through `trx`, then
  * runs `next`. A throwing `next` rolls back the evidence and the account together. Evidence already
  * on the account is kept: the first invitation is the history.
+ *
+ * The operator invitation issued by `admission.operator.bootstrap` attaches its waiting approval.
+ * When the account already has an admission row, the approval moves onto it only if that row has
+ * no decision; a recorded decision is kept and the waiting approval is discarded.
  *
  * With `{ approve: true }`, also approve an account without a decision when the locked inviter
  * meets admission requirements and the approval policy allows the decision. Account Kit already
@@ -60,12 +70,19 @@ export function withInvitationEvidence(
         const admission = await app.container.make('admission')
         await admission[recordInviterApproval](user, trx, invitation.inviterId)
       }
+      // After the inviter lock: an operator decision locks its subject before sweeping, so both
+      // take a user row before the waiting rows and cannot deadlock on each other.
+      await deleteStaleBootstrapApprovals(trx)
     }
     if (next) await next(user, invitation, trx)
   }
 }
 
-/** Bind only the consumed operator invitation; discard stale grants for the accepted address. */
+/**
+ * Bind only the consumed operator invitation: its waiting approval becomes the account's row, or
+ * moves onto an existing row without a decision. Returns false when no claim happened; the caller
+ * then discards stale waiting approvals.
+ */
 async function claimBootstrap(
   trx: Trx,
   user: AccountUser,
@@ -74,14 +91,27 @@ async function claimBootstrap(
   evidence: Record<string, unknown>,
   now: string
 ): Promise<boolean> {
-  const waiting = () =>
-    trx.from(admissionTable).where('bootstrap_email', invitation.email).whereNull('user_id')
   if (invitation.scope === null && invitation.inviterId === null) {
-    const matching = waiting().where('invitation_id', invitation.id)
-    if (existing) await matching.delete()
-    else if (
+    const matching = () =>
+      trx
+        .from(admissionTable)
+        .where('bootstrap_email', invitation.email)
+        .whereNull('user_id')
+        .where('invitation_id', invitation.id)
+    if (existing) {
+      const pending = existing.approval_status === null ? await matching().first() : null
+      if (pending)
+        await trx.from(admissionTable).where('user_id', user.id).update({
+          approval_status: pending.approval_status,
+          approval_actor_kind: pending.approval_actor_kind,
+          approval_actor_id: pending.approval_actor_id,
+          approval_decided_at: pending.approval_decided_at,
+          updated_at: now,
+        })
+      await matching().delete()
+    } else if (
       Number(
-        await matching.update({
+        await matching().update({
           ...evidence,
           user_id: user.id,
           bootstrap_email: null,
@@ -91,16 +121,6 @@ async function claimBootstrap(
     )
       return true
   }
-  await waiting()
-    .whereNot('invitation_id', invitation.id)
-    .whereNotExists((query) =>
-      query
-        .from('account_invitations')
-        .whereColumn('account_invitations.id', 'account_admissions.invitation_id')
-        .whereColumn('account_invitations.email', 'account_admissions.bootstrap_email')
-        .where('expires_at', '>', now)
-    )
-    .delete()
   return false
 }
 
