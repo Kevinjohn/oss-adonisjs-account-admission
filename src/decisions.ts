@@ -10,7 +10,7 @@ import {
   E_ADMISSION_UNKNOWN_ACTOR,
   E_ADMISSION_USER_NOT_FOUND,
 } from './errors.ts'
-import { withAdmissionEvent } from './events.ts'
+import { withAdmissionNotification } from './notifications.ts'
 import { readAdmissionRow, toAdmissionRecord, upsertAdmissionRow } from './store.ts'
 import type {
   AdmissionActorInput,
@@ -120,7 +120,7 @@ export async function decideAdmission(
   const { authorize } = requireApproval(deps.config)
   const { users } = deps.kit
   const operationId = randomUUID()
-  return withAdmissionEvent(
+  return withAdmissionNotification(
     deps.config,
     (capture) =>
       new TransactionManager(deps.db).run(async (trx) => {
@@ -145,7 +145,9 @@ export async function decideAdmission(
     (record) => ({
       type: `admission.${approvalStatusByTransition[transition]}`,
       userId: record.userId,
-      actorId,
+      // The stored id, not the caller's input, which may differ in type.
+      actorId: record.approval!.actorId,
+      decidedAt: record.approval!.decidedAt,
       operationId,
     })
   )

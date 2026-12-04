@@ -17,8 +17,8 @@ As an application operator, I want to configure the package in my AdonisJS app s
 | `--users-table`         | Optional. Defaults to `users`. Supply a plain SQL identifier for a different table.                                                                            |
 | `--user-id-type`        | Optional. Defaults to `integer`. Accepted values are `integer`, `string` and `uuid`.                                                                           |
 
-- Configure plans the migration and inspects the host registry before writing. For ambiguous paths pass `--migration-directory`. Interactive choice is available when the configured paths can be checked and no migration exists. Existing config and admission migration are preserved. Config, provider and commands are installed, with named middleware registration limited to conventional compatible kernels. Adjust an unsupported registry shape before retrying. After configure, review the generated rules and run the migration to apply the table.
-- On a rerun, configure preserves a literal full-loader registration. If it finds only a filtered loader, it appends the full loader. Review the registry after rerunning configure and remove the added entry to keep your [command exclusions](US-ACCOUNT-78-exclude-admission-commands.md).
+- Configure plans the migration and inspects the host registry before writing. For ambiguous paths pass `--migration-directory`. Interactive choice is available when the configured paths can be checked and no migration exists. Existing config and admission migration are preserved; with an existing migration, a passed `--users-table` or `--user-id-type` is ignored with a warning that names the file. Config, provider and commands are installed, with named middleware registration limited to conventional compatible kernels. Adjust an unsupported registry shape before retrying. After configure, review the generated rules and run the migration to apply the table.
+- On a rerun, configure preserves a literal full-loader registration and a `defineCommands` call imported by name, aliased or not, from `@kevinjohn/adonisjs-account-admission/define_commands`, so your [command exclusions](US-ACCOUNT-78-exclude-admission-commands.md) stay in effect. It appends the full loader only when it finds neither.
 
 ## User flow
 
@@ -36,7 +36,7 @@ flowchart TD
   A["configure"] --> B["planAdmissionMigration and inspectRc"]
   B -->|Preflight refuses| C["Log error and set exit code 1 without writes"]
   B -->|Accepted| D["Write missing stubs and register the provider"]
-  D --> E{"Literal full command import found by inspectRc?"}
+  D --> E{"Full command import or imported defineCommands call found by inspectRc?"}
   E -->|No| F["Append the full command loader"]
   E -->|Yes| G["Keep the existing command loader"]
   F --> H["Register named middleware if canRegisterMiddleware permits"]

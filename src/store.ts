@@ -114,6 +114,27 @@ export async function readBootstrapWaiting(
     .first()) ?? null) as BootstrapWaiting | null
 }
 
+/**
+ * Delete every waiting bootstrap approval whose Account Kit invitation is no longer live: expired
+ * for over a minute, revoked, pruned, replaced, or consumed by an acceptance that did not run the
+ * evidence hook. The minute keeps the row for an acceptance that consumed the invitation just
+ * before it expired and has not claimed the row yet, and absorbs clock skew between app servers.
+ */
+export async function deleteStaleBootstrapApprovals(trx: Trx): Promise<void> {
+  const cutoff = sqlTimestamp(trx, DateTime.utc().minus({ minutes: 1 }))
+  await trx
+    .from(admissionTable)
+    .whereNull('user_id')
+    .whereNotExists((query) =>
+      query
+        .from('account_invitations')
+        .whereColumn('account_invitations.id', 'account_admissions.invitation_id')
+        .whereColumn('account_invitations.email', 'account_admissions.bootstrap_email')
+        .where('expires_at', '>', cutoff)
+    )
+    .delete()
+}
+
 /** Map a stored row and the account's current email to the public record. */
 export function toAdmissionRecord(row: UserBound, email: string): AdmissionRecord {
   return {
@@ -177,7 +198,7 @@ function whereDecided(query: ChainableContract): void {
  * users adapter no longer finds, so it can hold fewer items than `limit`, or none, while
  * `nextCursor` is not null.
  *
- * @throws {InvalidArgumentsException} If approval is disabled.
+ * @throws {E_ADMISSION_APPROVAL_DISABLED} If approval is disabled.
  * @throws {E_ADMISSION_INVALID_LIST_QUERY} If a filter, limit or cursor is invalid.
  * @throws {E_ADMISSION_UNKNOWN_ACTOR} If the actor is unknown.
  * @throws {E_ADMISSION_FORBIDDEN} If the credential fails, the actor is not admitted or `authorize.list` denies access.

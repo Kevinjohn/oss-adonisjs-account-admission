@@ -183,6 +183,42 @@ test.group('admission configure', () => {
     }
   }).timeout(commandTimeout)
 
+  test('warns that {flag} is ignored when the migration exists and keeps the file')
+    .with([{ flag: '--users-table=members' }, { flag: '--user-id-type=uuid' }])
+    .timeout(commandTimeout)
+    .run(async ({ assert, fs }, { flag }) => {
+      const { root, run } = await fixture(fs)
+      const printed: string[] = []
+      const log = console.log
+      const runLogged = async (...args: string[]) => {
+        printed.length = 0
+        console.log = (...parts: unknown[]) => printed.push(parts.join(' '))
+        try {
+          await run(...args)
+        } finally {
+          console.log = log
+        }
+        return printed.filter((line) => line.includes('Ignored'))
+      }
+      try {
+        await run()
+        const [file] = await readdir(join(root, 'database/migrations'))
+        const path = join(root, 'database/migrations', file)
+        const migration = await readFile(path, 'utf8')
+
+        const warnings = await runLogged(flag)
+        assert.lengthOf(warnings, 1)
+        const [warning] = warnings
+        assert.include(warning, `Ignored ${flag.split('=')[0]} because database/migrations/${file}`)
+        assert.include(warning, 'never applied, delete it and run configure again')
+        assert.include(warning, 'forward migration')
+        assert.equal(await readFile(path, 'utf8'), migration)
+        assert.deepEqual(await runLogged(), [])
+      } finally {
+        await rm(root, { recursive: true, force: true })
+      }
+    })
+
   test('keeps the Account Kit migration and existing provider and command imports on upgrade', async ({
     assert,
     fs,
@@ -221,6 +257,74 @@ export default defineConfig({
       await rm(root, { recursive: true, force: true })
     }
   }).timeout(commandTimeout)
+
+  test('keeps {name} defineCommands loader and its exclusions on rerun')
+    .with([
+      {
+        name: 'an aliased',
+        binding: '{ defineCommands as admissionCommands }',
+        filtered: "admissionCommands({ exclude: ['admission:bootstrap'] })",
+      },
+      {
+        name: 'a namespace-imported',
+        binding: '* as admission',
+        filtered: "admission.defineCommands({ exclude: ['admission:bootstrap'] })",
+      },
+    ])
+    .timeout(commandTimeout)
+    .run(async ({ assert, fs }, { binding, filtered }) => {
+      const { root, run } = await fixture(fs)
+      const previousExitCode = process.exitCode
+      try {
+        await run()
+        await writeFile(
+          join(root, 'adonisrc.ts'),
+          `import { defineConfig } from '@adonisjs/core/app'
+import ${binding} from '@kevinjohn/adonisjs-account-admission/define_commands'
+export default defineConfig({
+  providers: [() => import('@kevinjohn/adonisjs-account-admission/admission_provider')],
+  commands: [() => import('@adonisjs/core/commands'), ${filtered}],
+})
+`
+        )
+        process.exitCode = undefined
+        await run()
+        assert.equal(process.exitCode, 0)
+        const rc = await readFile(join(root, 'adonisrc.ts'), 'utf8')
+        assert.include(rc, filtered)
+        assert.include(rc, "() => import('@adonisjs/core/commands')")
+        assert.notInclude(rc, '@kevinjohn/adonisjs-account-admission/commands')
+
+        // Load the registry as Ace would, with the package specifiers pointing at this checkout.
+        const loadable = join(root, 'adonisrc_loadable.ts')
+        await writeFile(
+          loadable,
+          rc
+            .replace(
+              '@kevinjohn/adonisjs-account-admission/define_commands',
+              new URL('../src/define_commands.ts', import.meta.url).href
+            )
+            .replaceAll(
+              '@kevinjohn/adonisjs-account-admission/commands',
+              new URL('../commands/main.ts', import.meta.url).href
+            )
+        )
+        const { default: config } = await import(pathToFileURL(loadable).href)
+        const names: string[] = []
+        for (const entry of config.commands.slice(1)) {
+          const loader = await entry()
+          for (const { commandName } of await loader.getMetaData()) names.push(commandName)
+        }
+        assert.deepEqual(names, [
+          'admission:approve',
+          'admission:grant-invitation',
+          'admission:revoke',
+        ])
+      } finally {
+        process.exitCode = previousExitCode
+        await rm(root, { recursive: true, force: true })
+      }
+    })
 
   test('installs after users in the primary Lucid path, runs with foreign keys, and preserves the migration on rerun', async ({
     assert,

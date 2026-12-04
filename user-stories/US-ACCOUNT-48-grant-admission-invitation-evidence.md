@@ -6,7 +6,7 @@ As an application operator, I want to record invitation evidence for an existing
 **Access:** Trusted shell with `invitation` configured (`{ required: true }` or `{ required: false }`). When `invitation` is omitted, the command exits non-zero and points operators to `admission:approve`.
 **Entry:** With the [command registered in Ace](US-ACCOUNT-78-exclude-admission-commands.md), run `admission:grant-invitation <email> [--role <role>]`. Trusted server code can call `admission.operator.grantInvitation({ email, role? })`.
 **Documentation:** [Account Admission guide](../docs/guide/approval-operations.md)
-**Source:** [`commands/grant_invitation.ts`](../commands/grant_invitation.ts), [`src/operator.ts`](../src/operator.ts), [`src/events.ts`](../src/events.ts)
+**Source:** [`commands/grant_invitation.ts`](../commands/grant_invitation.ts), [`src/operator.ts`](../src/operator.ts), [`src/notifications.ts`](../src/notifications.ts)
 
 ## Acceptance criteria
 
@@ -37,4 +37,4 @@ flowchart TD
   C -->|Existing evidence| X["Throw E_ADMISSION_CONFLICT"]
 ```
 
-**Code references:** [`commands/grant_invitation.ts`](../commands/grant_invitation.ts), [`src/operator.ts`](../src/operator.ts), [`src/events.ts`](../src/events.ts)
+**Code references:** [`commands/grant_invitation.ts`](../commands/grant_invitation.ts), [`src/operator.ts`](../src/operator.ts), [`src/notifications.ts`](../src/notifications.ts)

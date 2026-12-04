@@ -7,10 +7,14 @@ import { planAdmissionMigration, readAppFile } from './src/migration_setup.ts'
 import { stubsRoot } from './stubs/main.ts'
 
 const commandPath = '@kevinjohn/adonisjs-account-admission/commands'
+const defineCommandsPath = '@kevinjohn/adonisjs-account-admission/define_commands'
 const providerPath = '@kevinjohn/adonisjs-account-admission/admission_provider'
 const middlewarePath = '@kevinjohn/adonisjs-account-admission/middleware/admission'
 
-/** Assembler compares command text verbatim. Accept existing registrations with either quote style. */
+/**
+ * Assembler compares command text verbatim. Accept existing registrations with either quote style,
+ * and a `defineCommands` call imported from the package, so a rerun keeps its exclusions.
+ */
 async function inspectRc(source: string) {
   const ts = await import('typescript')
   const file = ts.createSourceFile('adonisrc.ts', source, ts.ScriptTarget.Latest)
@@ -88,8 +92,36 @@ async function inspectRc(source: string) {
       throw new InvalidArgumentsException('adonisrc.ts provider entries must use literal imports')
   }
 
+  // Local names bound to defineCommands, which registers a filtered Admission loader,
+  // and namespace imports of its module (`admission.defineCommands(...)`).
+  const filteredLoaders = new Set<string>()
+  const filteredNamespaces = new Set<string>()
+  for (const statement of file.statements) {
+    if (
+      !ts.isImportDeclaration(statement) ||
+      !ts.isStringLiteral(statement.moduleSpecifier) ||
+      statement.moduleSpecifier.text !== defineCommandsPath ||
+      statement.importClause?.isTypeOnly
+    )
+      continue
+    const bindings = statement.importClause?.namedBindings
+    if (bindings && ts.isNamespaceImport(bindings)) filteredNamespaces.add(bindings.name.text)
+    if (!bindings || !ts.isNamedImports(bindings)) continue
+    for (const element of bindings.elements)
+      if (!element.isTypeOnly && (element.propertyName ?? element.name).text === 'defineCommands')
+        filteredLoaders.add(element.name.text)
+  }
+  const isFilteredLoader = (callee: Expression) =>
+    ts.isIdentifier(callee)
+      ? filteredLoaders.has(callee.text)
+      : ts.isPropertyAccessExpression(callee) &&
+        ts.isIdentifier(callee.expression) &&
+        filteredNamespaces.has(callee.expression.text) &&
+        callee.name.text === 'defineCommands'
   const commandRegistered = getList('commands').some(
-    (entry) => literalImportPath(entry) === commandPath
+    (entry) =>
+      literalImportPath(entry) === commandPath ||
+      (ts.isCallExpression(entry) && isFilteredLoader(entry.expression))
   )
   // The Assembler resolves its own start directory from literal adonisrc settings.
   return {
@@ -143,6 +175,7 @@ async function canRegisterMiddleware(
  * Installs the admission migration, configuration, provider and Ace commands,
  * and registers opt-in named middleware in a conventional kernel when present.
  * Existing configuration and migration files are preserved, including the Account Kit migration.
+ * A warning names `--users-table` and `--user-id-type` when an existing migration makes them moot.
  */
 export async function configure(command: Configure): Promise<void> {
   const root = command.app.makePath()
@@ -189,8 +222,15 @@ export async function configure(command: Configure): Promise<void> {
   }
 
   await codemods.makeUsingStub(stubsRoot, 'config/admission.stub', {})
-  if (migration.alreadyWritten) command.logger.info(`Skipped ${migration.destination}`)
-  else
+  if (migration.alreadyWritten) {
+    command.logger.info(`Skipped ${migration.destination}`)
+    if (migration.ignoredFlags.length)
+      command.logger.warning(
+        `Ignored ${migration.ignoredFlags.join(' and ')} because ${migration.destination} exists. ` +
+          'If it was generated and never applied, delete it and run configure again. ' +
+          'Otherwise change the applied table with a new forward migration'
+      )
+  } else
     await codemods.makeUsingStub(stubsRoot, 'make/migration/create_account_admissions.stub', {
       migration: migration.template,
     })

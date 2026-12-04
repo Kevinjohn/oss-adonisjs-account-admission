@@ -1,5 +1,15 @@
 import { Exception, InvalidArgumentsException } from '@adonisjs/core/exceptions'
-import type { AdmissionConflictReason, AdmissionDecision } from './types.ts'
+import {
+  E_ACCOUNT_KIT_INVALID_SESSION,
+  E_ACCOUNT_KIT_UNVERIFIED_EMAIL,
+} from '@kevinjohn/adonisjs-account-kit/errors'
+import type {
+  AdmissionConflictReason,
+  AdmissionDecision,
+  AdmissionPostCommitCause,
+} from './types.ts'
+
+export type { AdmissionPostCommitCause } from './types.ts'
 
 class AdmissionException extends Exception {
   static code = 'E_ADMISSION'
@@ -60,18 +70,27 @@ class AdmissionInvalidListQueryException extends AdmissionException {
 class AdmissionInvitationDisabledException extends InvalidArgumentsException {
   static code = 'E_ADMISSION_INVITATION_DISABLED'
   static message =
-    'This installation does not use invitation evidence. Run admission:approve to admit a waiting account.'
+    'This installation does not use invitation evidence. Enable invitation in config/admission.ts, or run admission:approve when approval is enabled.'
 
   constructor() {
     super(AdmissionInvitationDisabledException.message)
   }
 }
 
-/** Failures observed after an admission transaction committed. */
-export type AdmissionPostCommitCause =
-  | { kind: 'transaction'; transaction: unknown }
-  | { kind: 'observer'; observer: unknown }
-  | { kind: 'transaction_and_observer'; transaction: unknown; observer: unknown }
+class AdmissionApprovalDisabledException extends InvalidArgumentsException {
+  static status = 500
+  static message = 'Admission approval is disabled'
+
+  constructor() {
+    super(AdmissionApprovalDisabledException.message)
+  }
+}
+
+/** Keeps Account Kit's code and status so Kit handlers and `instanceof` checks still match. */
+class AdmissionInvalidSessionException extends E_ACCOUNT_KIT_INVALID_SESSION {}
+
+/** Keeps Account Kit's code and status so Kit handlers and `instanceof` checks still match. */
+class AdmissionUnverifiedEmailException extends E_ACCOUNT_KIT_UNVERIFIED_EMAIL {}
 
 class AdmissionPostCommitException extends AdmissionException {
   static code = 'E_ADMISSION_POST_COMMIT'
@@ -102,5 +121,19 @@ export const E_ADMISSION_UNKNOWN_ACTOR = AdmissionUnknownActorException
 export const E_ADMISSION_INVALID_LIST_QUERY = AdmissionInvalidListQueryException
 /** The installation did not configure invitation evidence. */
 export const E_ADMISSION_INVITATION_DISABLED = AdmissionInvitationDisabledException
+/**
+ * The signed-in account no longer exists. An `E_ACCOUNT_KIT_INVALID_SESSION` with that code.
+ */
+export const E_ADMISSION_INVALID_SESSION = AdmissionInvalidSessionException
+/**
+ * The account is not active (claimed) in Account Kit. An `E_ACCOUNT_KIT_UNVERIFIED_EMAIL` with that
+ * code.
+ */
+export const E_ADMISSION_UNVERIFIED_EMAIL = AdmissionUnverifiedEmailException
+/**
+ * The installation did not configure approval. Keeps the `E_INVALID_ARGUMENTS_EXCEPTION` code of
+ * its parent.
+ */
+export const E_ADMISSION_APPROVAL_DISABLED = AdmissionApprovalDisabledException
 /** The operation committed before a follow-up failed. */
 export const E_ADMISSION_POST_COMMIT = AdmissionPostCommitException

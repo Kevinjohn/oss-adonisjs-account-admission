@@ -96,14 +96,20 @@ export interface AdmissionDomainConfig {
   includeSubdomains?: boolean
 }
 
-/** An admission notification passed to `onEvent` after commit. Carries ids only. */
+/**
+ * An admission notification passed to `onEvent` after commit. Carries ids only. Each committed
+ * operation makes at most one `onEvent` call. Calls from separate operations can finish in any
+ * order: order decisions for one user by `decidedAt`, or re-read the record.
+ */
 export type AdmissionNotification =
   | { type: 'admission.requested'; userId: UserId; operationId: string }
   | {
       type: 'admission.approved' | 'admission.rejected' | 'admission.revoked'
       userId: UserId
-      /** Null when an operator command decided. */
+      /** The stored approver id, as on the record. Null when an operator command decided. */
       actorId: UserId | null
+      /** When the decision was recorded, as an ISO 8601 string; the record's `decidedAt`. */
+      decidedAt: string
       operationId: string
       source?: 'operator'
     }
@@ -112,6 +118,23 @@ export type AdmissionNotification =
       userId: UserId
       operationId: string
       source: 'operator'
+    }
+
+/**
+ * Failures observed after an admission transaction committed; `E_ADMISSION_POST_COMMIT.cause`.
+ * When `onEvent` threw, `notification` is the payload it did not deliver: catch
+ * `E_ADMISSION_POST_COMMIT` and redeliver it, since a retried operation does not notify again.
+ * A process crash between commit and the callback loses the notification; the stored record is
+ * authoritative.
+ */
+export type AdmissionPostCommitCause =
+  | { kind: 'transaction'; transaction: unknown }
+  | { kind: 'observer'; observer: unknown; notification: AdmissionNotification }
+  | {
+      kind: 'transaction_and_observer'
+      transaction: unknown
+      observer: unknown
+      notification: AdmissionNotification
     }
 
 /** Authenticates the request and returns the credential input checked by Account Kit. */
@@ -136,7 +159,12 @@ export interface AdmissionConfig {
   approval?: { required: true; authorize: AdmissionAuthorizeCallbacks }
   /** Builds the middleware guard when the configuration resolves. */
   guard?: (app: ApplicationService) => AdmissionGuard | Promise<AdmissionGuard>
-  /** Receives admission notifications after commit. */
+  /**
+   * Receives admission notifications after commit, at most one call per committed operation.
+   * Calls from separate operations can finish in any order: order decisions by `decidedAt`, or
+   * re-read the record. A throw surfaces as `E_ADMISSION_POST_COMMIT` with the undelivered
+   * payload in `cause.notification`; redeliver it from there.
+   */
   onEvent?: (notification: AdmissionNotification) => Promise<void>
 }
 

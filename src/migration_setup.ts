@@ -419,6 +419,13 @@ export async function planAdmissionMigration(
         : `table.string('${name}', 254)`
   return {
     alreadyWritten: existing !== undefined,
+    // The table and id type are rendered into a new migration only.
+    ignoredFlags:
+      existing === undefined
+        ? []
+        : ['users-table', 'user-id-type']
+            .filter((name) => flags[name] !== undefined)
+            .map((name) => `--${name}`),
     destination: relative(root, destination),
     template: {
       path: relative(migrationsPath, destination).split(sep).map(encodeURIComponent).join('/'),
