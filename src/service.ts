@@ -217,7 +217,8 @@ export class AccountAdmission {
   /**
    * Records that the signed-in person asked for approval, so `list({ status: 'pending' })` shows
    * them. Idempotent; emits `admission.requested` once. Refuses an account that is not active
-   * (claimed) in Account Kit.
+   * (claimed) in Account Kit. After any decision a request changes nothing and emits nothing; an
+   * approver can still approve a rejected or revoked account.
    *
    * @example
    * ```ts
@@ -238,7 +239,8 @@ export class AccountAdmission {
           if (!user) throw new E_ACCOUNT_KIT_INVALID_SESSION()
           let row = await readAdmissionRow(trx, user.id)
           const firstRequest = !row || row.requested_at === null
-          // A decided account has nothing for an approver to act on.
+          // After any decision a request changes nothing. Approvers can still approve a rejected
+          // or revoked account without one.
           const undecided = !row || row.approval_status === null
           if (firstRequest && undecided) {
             const now = sqlTimestamp(trx, DateTime.utc())
