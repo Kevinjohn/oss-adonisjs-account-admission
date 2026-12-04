@@ -26,6 +26,10 @@ no existing admission migration to reuse. Pass `--migration-directory` in an una
 multiple candidate paths. Keep a single admission migration and use the same table and ID type
 as the users adapter.
 
+When an admission migration already exists, configure keeps it and warns that `--users-table` and
+`--user-id-type` were ignored. Delete a generated migration that was never applied and run
+configure again to regenerate it. Change an applied table with a new forward migration.
+
 ## Review the generated files
 
 Configure preserves existing configuration and the existing admission migration. It writes missing

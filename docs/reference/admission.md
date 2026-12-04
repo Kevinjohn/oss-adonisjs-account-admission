@@ -22,7 +22,10 @@ All import paths below are relative to `@kevinjohn/adonisjs-account-admission`.
 | `request(input)`, `list(options)`, `approve(input)`, `reject(input)`, `revoke(input)` | [Approval operations](../guide/approval-operations.md).                                                                                                                                           |
 | `operator.*`                                                                          | [Trusted shell operations](../guide/approval-operations.md#trusted-shell).                                                                                                                        |
 
-Use the caller's transaction for reads when they must see uncommitted changes. The lookup helpers
+Use the caller's transaction for reads when they must see uncommitted changes. Without `trx`,
+`record` and `isAdmitted` read the admission row from the primary (the users adapter decides
+where the account is read); on SQLite, inside an Account Kit or Admission
+transaction, they throw instead of waiting: pass that transaction's `trx`. The lookup helpers
 do not authenticate a request. Application decision and list callbacks receive `context.trx` and
 must return exactly `true` to permit the action. Admission locks the supplied account IDs and checks actor eligibility and direct self-decisions
 before calling the decision policy with the original requested ID. It then loads the subject and
@@ -60,17 +63,26 @@ owns HTTP response rendering and what admission information it exposes to each c
 | `E_ADMISSION_UNKNOWN_ACTOR`       |    422 | The deciding or listing actor does not exist.                                                                                                            |
 | `E_ADMISSION_INVALID_LIST_QUERY`  |    422 | A listing status filter, page limit or cursor is invalid.                                                                                                |
 | `E_ADMISSION_INVITATION_DISABLED` |    500 | The operator attempted to record invitation evidence when it is disabled. See [trusted shell operations](../guide/approval-operations.md#trusted-shell). |
+| `E_ADMISSION_APPROVAL_DISABLED`   |    500 | An approval operation ran when approval is disabled. Its `code` is `E_INVALID_ARGUMENTS_EXCEPTION`.                                                      |
 | `E_ADMISSION_CONFLICT`            |    409 | See `reason` for invalid transition, existing evidence, or changed bootstrap approval.                                                                   |
 | `E_ADMISSION_POST_COMMIT`         |    500 | The record changed before an observer or other follow-up failed. Inspect stored state before retrying.                                                   |
+| `E_ADMISSION_INVALID_SESSION`     |    401 | The signed-in account no longer exists. Subclass of Kit's `E_ACCOUNT_KIT_INVALID_SESSION`; its `code` stays `E_ACCOUNT_KIT_INVALID_SESSION`.             |
+| `E_ADMISSION_UNVERIFIED_EMAIL`    |    403 | The account is not active (claimed). Subclass of Kit's `E_ACCOUNT_KIT_UNVERIFIED_EMAIL`; its `code` stays `E_ACCOUNT_KIT_UNVERIFIED_EMAIL`.              |
 
 Admission propagates callback failures, including Kit's `E_ACCOUNT_KIT_INVALID_SESSION` when a
 credential needs fresh sign-in. Account Kit can also refuse an inactive account on routes that
 require one. `onEvent` receives an operation ID and record identifiers after commit. Use it for follow-up work such as
-notifications. An observer failure leaves the committed write in place.
+notifications. An observer failure leaves the committed write in place. Each committed operation
+makes at most one `onEvent` call, and calls from separate operations can finish in any order.
+Decision notifications carry the stored `actorId` and the record's `decidedAt`: order decisions
+for one user by `decidedAt`, or re-read the record.
 
 `E_ADMISSION_POST_COMMIT.cause` is a tagged object. Its `kind` is `transaction`, `observer`,
 or `transaction_and_observer`. The corresponding `transaction` and `observer` fields retain
-the underlying failure values. A `bootstrap_approval_changed` conflict carries the safe
+the underlying failure values. When `onEvent` threw, `notification` holds the payload it did not
+deliver. Retrying the operation does not notify again, so redeliver `cause.notification` from the
+handler that catches `E_ADMISSION_POST_COMMIT`. A process crash between commit and the callback
+still loses the notification; the stored record is authoritative. A `bootstrap_approval_changed` conflict carries the safe
 Account Kit operator fault in `cause` if a follow-up also failed after issuing the invitation.
 
 ## Replace a service member during a test

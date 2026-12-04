@@ -11,7 +11,7 @@ type Committed<T> =
   { state: 'committed'; value: T } | { state: 'cleanup_failed'; value: T; cause: unknown }
 
 /**
- * Deliver an observer event once the transaction has settled. A confirmed commit can still
+ * Deliver an observer notification once the transaction has settled. A confirmed commit can still
  * be followed by a Kit transaction cleanup failure. Keep the committed result for that case.
  * Capture the result once per transaction attempt, after the operation's database work.
  *
@@ -19,7 +19,7 @@ type Committed<T> =
  * @throws {AggregateError} If transaction work and cleanup both fail before commit.
  * @throws Propagates other errors from the transaction.
  */
-export async function withAdmissionEvent<T>(
+export async function withAdmissionNotification<T>(
   config: ResolvedAdmissionConfig,
   run: (capture: (trx: Trx, value: T) => T) => Promise<T>,
   event: (value: T) => AdmissionNotification | null
@@ -59,15 +59,22 @@ export async function withAdmissionEvent<T>(
     capture.attempt = { state: 'closed' }
   }
 
-  try {
-    const happened = event(committed.value)
-    if (happened) await config.onEvent?.(happened)
-  } catch (observer) {
-    throw new E_ADMISSION_POST_COMMIT(
-      committed.state === 'cleanup_failed'
-        ? { kind: 'transaction_and_observer', transaction: committed.cause, observer }
-        : { kind: 'observer', observer }
-    )
+  const notification = event(committed.value)
+  if (notification && config.onEvent) {
+    try {
+      await config.onEvent(notification)
+    } catch (observer) {
+      throw new E_ADMISSION_POST_COMMIT(
+        committed.state === 'cleanup_failed'
+          ? {
+              kind: 'transaction_and_observer',
+              transaction: committed.cause,
+              observer,
+              notification,
+            }
+          : { kind: 'observer', observer, notification }
+      )
+    }
   }
   if (committed.state === 'cleanup_failed')
     throw new E_ADMISSION_POST_COMMIT({ kind: 'transaction', transaction: committed.cause })

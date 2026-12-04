@@ -10,7 +10,7 @@ As an application operator, I want to issue a link with approval waiting for the
 
 ## Acceptance criteria
 
-- Supply an email and a role of 1–64 characters. In Ace, omitting `--role` defaults to `owner`. Direct calls to `admission.operator.bootstrap` must supply `role`. A later bootstrap replaces the pending pair. When issuance returns a link, the command prints it with a bearer-link warning; a committed follow-up fault is reported separately. A replaced or cancelled waiting approval raises a conflict before the link is printed. Configure `withInvitationEvidence` so the matching invitation ID can claim the waiting approval when accepted. Other enabled requirements still apply.
+- Supply an email and a role of 1–64 characters. In Ace, omitting `--role` defaults to `owner`. Direct calls to `admission.operator.bootstrap` must supply `role`. A later bootstrap replaces the pending pair. When issuance returns a link, the command prints it with a bearer-link warning; a committed follow-up fault is reported separately. The printed result carries `approvalState: 'waiting'` alongside `approval: 'approved'`, and stderr notes that the approval attaches when the account accepts this invitation through `withInvitationEvidence()`; otherwise run `admission:approve <email>`. A replaced or cancelled waiting approval raises a conflict before the link is printed. Configure `withInvitationEvidence` so the matching invitation ID can claim the waiting approval when accepted. Other enabled requirements still apply.
 
 See [shared inputs, transitions and error boundaries](REFERENCE.md#approval-transitions-and-observers).
 
@@ -36,7 +36,7 @@ flowchart TD
   B --> C["onIssuedTransaction replaces waiting approval for the same email with the issued invitation ID"]
   C --> D["Confirm matching waiting row after commit"]
   D -->|Matching row| R["Return OperatorInviteResult"]
-  R -->|Ace entry| E["writeBootstrapResult prints result, warning if a URL is present"]
+  R -->|Ace entry| E["writeBootstrapResult prints result with approvalState waiting, warning if a URL is present, and the waiting-approval notice"]
   D -->|No matching row| X["Throw E_ADMISSION_CONFLICT before printing the URL"]
   E -->|Follow-up fault| Y["Report committed issuance and exit nonzero"]
 ```

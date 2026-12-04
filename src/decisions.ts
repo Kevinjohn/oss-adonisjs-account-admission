@@ -3,14 +3,14 @@ import type { AccountUser, Trx, UserId } from '@kevinjohn/adonisjs-account-kit/t
 import { DateTime } from 'luxon'
 import { randomUUID } from 'node:crypto'
 import { captureActorCredential } from './actor_credential.ts'
-import { requireApproval } from './domain.ts'
+import { readAdmissionEvidence, requireApproval } from './domain.ts'
 import {
   E_ADMISSION_CONFLICT,
   E_ADMISSION_FORBIDDEN,
   E_ADMISSION_UNKNOWN_ACTOR,
   E_ADMISSION_USER_NOT_FOUND,
 } from './errors.ts'
-import { withAdmissionEvent } from './events.ts'
+import { withAdmissionNotification } from './notifications.ts'
 import { readAdmissionRow, toAdmissionRecord, upsertAdmissionRow } from './store.ts'
 import type {
   AdmissionActorInput,
@@ -77,7 +77,10 @@ export function approvalDecisionValues<Transition extends AdmissionTransition>(
   }
 }
 
-/** Apply a transition to the locked subject and return the updated record. */
+/**
+ * Apply a transition to the locked subject and return the updated record. The start state is the
+ * approval the gate reads, so an incomplete stored decision counts as no decision.
+ */
 export async function applyTransition(
   trx: Trx,
   subject: AccountUser,
@@ -86,7 +89,8 @@ export async function applyTransition(
 ): Promise<AdmissionRecord> {
   const row = await readAdmissionRow(trx, subject.id)
   const now = sqlTimestamp(trx, DateTime.utc())
-  const values = approvalDecisionValues(row?.approval_status ?? null, transition, actor, now)
+  const from = readAdmissionEvidence(row).approval?.status ?? null
+  const values = approvalDecisionValues(from, transition, actor, now)
   const updated = await upsertAdmissionRow(trx, subject.id, values, now)
   return toAdmissionRecord(updated, subject.email)
 }
@@ -125,7 +129,7 @@ export async function decideAdmission(
   const { authorize } = requireApproval(deps.config)
   const { users } = deps.kit
   const operationId = randomUUID()
-  return withAdmissionEvent(
+  return withAdmissionNotification(
     deps.config,
     (capture) =>
       new TransactionManager(deps.db).run(async (trx) => {
@@ -150,7 +154,9 @@ export async function decideAdmission(
     (record) => ({
       type: `admission.${approvalStatusByTransition[transition]}`,
       userId: record.userId,
-      actorId,
+      // The stored id, not the caller's input, which may differ in type.
+      actorId: record.approval!.actorId,
+      decidedAt: record.approval!.decidedAt,
       operationId,
     })
   )

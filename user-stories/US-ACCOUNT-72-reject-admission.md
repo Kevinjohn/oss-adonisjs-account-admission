@@ -6,7 +6,7 @@ As an admitted approver, I want to reject another account's pending approval so 
 **Access:** Approval enabled. Use a host-derived, admitted actor distinct from the target. `authorize.decide` must allow the requested ID.
 **Entry:** Call `admission.reject({ ...actor, userId })` from authorised host code.
 **Documentation:** [Approval operations](../docs/guide/approval-operations.md#application-routes)
-**Source:** [`src/service.ts`](../src/service.ts), [`src/decisions.ts`](../src/decisions.ts), [`src/actor_credential.ts`](../src/actor_credential.ts), [`src/events.ts`](../src/events.ts)
+**Source:** [`src/service.ts`](../src/service.ts), [`src/decisions.ts`](../src/decisions.ts), [`src/actor_credential.ts`](../src/actor_credential.ts), [`src/notifications.ts`](../src/notifications.ts)
 
 ## Acceptance criteria
 
@@ -53,4 +53,4 @@ flowchart TD
   I -->|Observer or committed cleanup fails| Z["Throw E_ADMISSION_POST_COMMIT"]
 ```
 
-**Code references:** [`src/service.ts`](../src/service.ts), [`src/decisions.ts`](../src/decisions.ts), [`src/actor_credential.ts`](../src/actor_credential.ts), [`src/events.ts`](../src/events.ts)
+**Code references:** [`src/service.ts`](../src/service.ts), [`src/decisions.ts`](../src/decisions.ts), [`src/actor_credential.ts`](../src/actor_credential.ts), [`src/notifications.ts`](../src/notifications.ts)

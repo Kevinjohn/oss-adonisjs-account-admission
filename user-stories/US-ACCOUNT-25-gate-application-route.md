@@ -37,7 +37,7 @@ flowchart TD
   D -->|Credential or account lookup refused| Y
   B -->|No guard| X["Throw configuration error"]
   C -->|Invalid credential or mismatched guard| Y["Propagate refusal"]
-  E -->|Inactive by default| U["Throw E_ACCOUNT_KIT_UNVERIFIED_EMAIL"]
+  E -->|Inactive by default| U["Throw E_ADMISSION_UNVERIFIED_EMAIL"]
   E -->|Admission unmet| Z["Throw E_ADMISSION_REQUIRED"]
 ```
 

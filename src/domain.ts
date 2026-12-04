@@ -1,9 +1,12 @@
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import type { AccountUser } from '@kevinjohn/adonisjs-account-kit/types'
 import { readIsoTimestamp } from '@kevinjohn/adonisjs-account-kit/transaction'
+import { E_ADMISSION_APPROVAL_DISABLED } from './errors.ts'
 import type { UserBound } from './store.ts'
 import type { AdmissionDecision, AdmissionRecord, ResolvedAdmissionConfig } from './types.ts'
 
+// Copies Account Kit 0.16.0's email rules, which Kit does not export;
+// tests/admission_kit_limits.spec.ts compares them.
 const MAX_RAW_EMAIL_LENGTH = 512
 
 export function normalizeEmail(email: string): string {
@@ -139,6 +142,6 @@ export function evaluateAdmission(
 export function requireApproval(
   config: ResolvedAdmissionConfig
 ): NonNullable<ResolvedAdmissionConfig['approval']> {
-  if (!config.approval) throw new InvalidArgumentsException('Admission approval is disabled')
+  if (!config.approval) throw new E_ADMISSION_APPROVAL_DISABLED()
   return config.approval
 }
