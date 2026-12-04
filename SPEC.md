@@ -127,7 +127,7 @@ Clean break (backed by the rollback release):
 
 ### 2.3 Errors: Compact, Actionable Hierarchy
 
-Instead of 9 bespoke error classes, use **4 domain error classes** (extending a base `E_ADMISSION` exception from `@adonisjs/core/exceptions`) and AdonisJS's built-in `InvalidArgumentsException` / `RuntimeException` for bad config/input:
+Instead of 9 bespoke error classes, use **7 domain error classes** (extending a base `E_ADMISSION` exception from `@adonisjs/core/exceptions`) and AdonisJS's built-in `InvalidArgumentsException` / `RuntimeException` for bad config/input:
 
 | Error                                     | HTTP | Purpose                                                                                  |
 | ----------------------------------------- | ---- | ---------------------------------------------------------------------------------------- |
