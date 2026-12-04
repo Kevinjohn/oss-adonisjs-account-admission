@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- `admission:bootstrap` adds `approvalState: 'waiting'` to its JSON result and a stderr notice:
+  the approval attaches only when the account accepts the invitation through
+  `withInvitationEvidence()`; otherwise run `admission:approve <email>`. `approval: 'approved'`
+  keeps its value.
+
 ## 0.9.0 - 2026-12-02
 
 - Use `defineCommands({ exclude })` from `@kevinjohn/adonisjs-account-admission/define_commands`

@@ -95,8 +95,11 @@ be enabled. Bootstrap also uses Account Kit's invitation capability. The grant c
 when `invitation` is omitted, it exits non-zero with `E_ADMISSION_INVITATION_DISABLED` and points
 operators to `admission:approve`.
 
-Bootstrap prints a secret invitation link. Share it through a trusted channel. A later bootstrap
-replaces the pending pair. With the [invitation acceptance hook](rules-and-routes.md#record-evidence-and-clean-up-on-deletion)
+Bootstrap prints a secret invitation link. Share it through a trusted channel. Its JSON result
+reports `approvalState: 'waiting'` (`approval: 'approved'` is the decision it waits to record), and
+stderr repeats that the approval attaches when the account accepts this invitation through
+`withInvitationEvidence()`; otherwise run `admission:approve <email>`. A later bootstrap replaces
+the pending pair. With the [invitation acceptance hook](rules-and-routes.md#record-evidence-and-clean-up-on-deletion)
 installed, the matching invitation can attach its waiting approval on acceptance. The stored
 decision retains the operator provenance and the time it was issued. A different accepted
 invitation clears the waiting approval if its companion invitation expired or was removed.
