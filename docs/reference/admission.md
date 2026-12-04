@@ -62,6 +62,8 @@ owns HTTP response rendering and what admission information it exposes to each c
 | `E_ADMISSION_INVITATION_DISABLED` |    500 | The operator attempted to record invitation evidence when it is disabled. See [trusted shell operations](../guide/approval-operations.md#trusted-shell). |
 | `E_ADMISSION_CONFLICT`            |    409 | See `reason` for invalid transition, existing evidence, or changed bootstrap approval.                                                                   |
 | `E_ADMISSION_POST_COMMIT`         |    500 | The record changed before an observer or other follow-up failed. Inspect stored state before retrying.                                                   |
+| `E_ADMISSION_INVALID_SESSION`     |    401 | The signed-in account no longer exists. Subclass of Kit's `E_ACCOUNT_KIT_INVALID_SESSION`; its `code` stays `E_ACCOUNT_KIT_INVALID_SESSION`.             |
+| `E_ADMISSION_UNVERIFIED_EMAIL`    |    403 | The account has not confirmed its address. Subclass of Kit's `E_ACCOUNT_KIT_UNVERIFIED_EMAIL`; its `code` stays `E_ACCOUNT_KIT_UNVERIFIED_EMAIL`.        |
 
 Admission propagates callback failures, including Kit's `E_ACCOUNT_KIT_INVALID_SESSION` when a
 credential needs fresh sign-in. Account Kit can also refuse an inactive account on routes that

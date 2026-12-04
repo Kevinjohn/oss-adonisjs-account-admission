@@ -1,4 +1,8 @@
 import { Exception, InvalidArgumentsException } from '@adonisjs/core/exceptions'
+import {
+  E_ACCOUNT_KIT_INVALID_SESSION,
+  E_ACCOUNT_KIT_UNVERIFIED_EMAIL,
+} from '@kevinjohn/adonisjs-account-kit/errors'
 import type {
   AdmissionConflictReason,
   AdmissionDecision,
@@ -73,6 +77,12 @@ class AdmissionInvitationDisabledException extends InvalidArgumentsException {
   }
 }
 
+/** Keeps Account Kit's code and status so Kit handlers and `instanceof` checks still match. */
+class AdmissionInvalidSessionException extends E_ACCOUNT_KIT_INVALID_SESSION {}
+
+/** Keeps Account Kit's code and status so Kit handlers and `instanceof` checks still match. */
+class AdmissionUnverifiedEmailException extends E_ACCOUNT_KIT_UNVERIFIED_EMAIL {}
+
 class AdmissionPostCommitException extends AdmissionException {
   static code = 'E_ADMISSION_POST_COMMIT'
   static status = 500
@@ -102,5 +112,13 @@ export const E_ADMISSION_UNKNOWN_ACTOR = AdmissionUnknownActorException
 export const E_ADMISSION_INVALID_LIST_QUERY = AdmissionInvalidListQueryException
 /** The installation did not configure invitation evidence. */
 export const E_ADMISSION_INVITATION_DISABLED = AdmissionInvitationDisabledException
+/**
+ * The signed-in account no longer exists. An `E_ACCOUNT_KIT_INVALID_SESSION` with that code.
+ */
+export const E_ADMISSION_INVALID_SESSION = AdmissionInvalidSessionException
+/**
+ * The account has not confirmed its address. An `E_ACCOUNT_KIT_UNVERIFIED_EMAIL` with that code.
+ */
+export const E_ADMISSION_UNVERIFIED_EMAIL = AdmissionUnverifiedEmailException
 /** The operation committed before a follow-up failed. */
 export const E_ADMISSION_POST_COMMIT = AdmissionPostCommitException

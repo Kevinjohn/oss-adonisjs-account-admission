@@ -3,6 +3,10 @@
 ## Unreleased
 
 - `AdmissionPostCommitCause` is exported from `/types`. The `/errors` export remains.
+- `current`, `require` and `request` throw `E_ADMISSION_INVALID_SESSION` and
+  `E_ADMISSION_UNVERIFIED_EMAIL`, subclasses of Account Kit's `E_ACCOUNT_KIT_INVALID_SESSION` and
+  `E_ACCOUNT_KIT_UNVERIFIED_EMAIL`. Code, status and Kit `instanceof` checks are unchanged; the
+  error `name` and constructor are Admission's. A credential Kit refuses still throws Kit's error.
 
 ## 0.9.0 - 2026-12-02
 
