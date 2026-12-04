@@ -5,7 +5,7 @@ import { test } from '@japa/runner'
 import { Settings } from 'luxon'
 import type { AdmissionNotification } from '../src/types.ts'
 import { E_ADMISSION_POST_COMMIT } from '../src/errors.ts'
-import { withAdmissionEvent } from '../src/events.ts'
+import { withAdmissionNotification } from '../src/notifications.ts'
 import { useAdmissionApp } from './helpers/admission_schema.ts'
 import { allRequirements, makeAdmission, writeAdmissionRow } from './helpers/admission.ts'
 import { insertUser } from './helpers/fakes.ts'
@@ -252,7 +252,7 @@ test.group('admission events', (group) => {
 
     await assert.rejects(
       () =>
-        withAdmissionEvent(
+        withAdmissionNotification(
           admissionConfig,
           (capture) =>
             new TransactionManager(kit.db).run(async (trx) => {
@@ -286,7 +286,7 @@ test.group('admission events', (group) => {
     const busy = Object.assign(new Error('retry transaction'), { code: 'SQLITE_BUSY' })
     let attempts = 0
 
-    const result = await withAdmissionEvent(
+    const result = await withAdmissionNotification(
       admissionConfig,
       (capture) =>
         new TransactionManager(kit.db).run(async (trx) => {
@@ -349,7 +349,7 @@ test.group('admission events', (group) => {
     })
     const person = await insertUser(kit, { email: 'jennifer.walters@example.test' })
 
-    const error = await withAdmissionEvent(
+    const error = await withAdmissionNotification(
       admissionConfig,
       (capture) =>
         new TransactionManager(kit.db).run(async (trx) => {

@@ -6,7 +6,7 @@ As a signed-in account holder, I want to request an approval review so that an a
 **Access:** Approval enabled, with a valid credential and an active account.
 **Entry:** Call `admission.request(input)` with credential context derived by the host.
 **Documentation:** [Account Admission guide](../docs/guide/approval-operations.md)
-**Source:** [`src/service.ts`](../src/service.ts), [`src/events.ts`](../src/events.ts), [`src/store.ts`](../src/store.ts)
+**Source:** [`src/service.ts`](../src/service.ts), [`src/notifications.ts`](../src/notifications.ts), [`src/store.ts`](../src/store.ts)
 
 ## Acceptance criteria
 
@@ -33,7 +33,7 @@ flowchart TD
   A["AccountAdmission.request"] --> B["requireApproval and kit.authentication.withCurrent"]
   B --> C["Check active account and load user"]
   C --> D["Stamp requested_at only on first undecided request; otherwise leave row unchanged"]
-  D --> E["Commit; withAdmissionEvent calls the observer only on the first undecided request when configured"]
+  D --> E["Commit; withAdmissionNotification calls the observer only on the first undecided request when configured"]
   B -->|Approval disabled or credential refused| X["Propagate the refusal before writing"]
   C -->|Inactive| Y["Throw E_ADMISSION_UNVERIFIED_EMAIL"]
   C -->|User missing| V["Throw E_ADMISSION_INVALID_SESSION"]
@@ -41,4 +41,4 @@ flowchart TD
   E -->|Observer or committed cleanup fails| Z["Surface E_ADMISSION_POST_COMMIT; saved request remains"]
 ```
 
-**Code references:** [`src/service.ts`](../src/service.ts), [`src/events.ts`](../src/events.ts), [`src/store.ts`](../src/store.ts)
+**Code references:** [`src/service.ts`](../src/service.ts), [`src/notifications.ts`](../src/notifications.ts), [`src/store.ts`](../src/store.ts)

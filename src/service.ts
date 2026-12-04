@@ -23,7 +23,7 @@ import {
   E_ADMISSION_REQUIRED,
   E_ADMISSION_UNVERIFIED_EMAIL,
 } from './errors.ts'
-import { withAdmissionEvent } from './events.ts'
+import { withAdmissionNotification } from './notifications.ts'
 import {
   applyOperatorDecision,
   bootstrapOperatorInvitation,
@@ -226,7 +226,7 @@ export class AccountAdmission {
   async request(input: CurrentAccountInput): Promise<AdmissionRecord> {
     requireApproval(AccountAdmission.#dependencies(this).config)
     const operationId = randomUUID()
-    const { record } = await withAdmissionEvent<{ record: AdmissionRecord; first: boolean }>(
+    const { record } = await withAdmissionNotification<{ record: AdmissionRecord; first: boolean }>(
       AccountAdmission.#dependencies(this).config,
       (capture) =>
         this.kit.authentication.withCurrent(input, async ({ account, trx }) => {
