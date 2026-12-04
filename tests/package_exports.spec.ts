@@ -37,6 +37,9 @@ if (process.env.TEST_BUILT_EXPORTS === '1')
     for (const ErrorClass of [
       errors.E_ADMISSION_REQUIRED,
       errors.E_ADMISSION_CONFLICT,
+      errors.E_ADMISSION_INVALID_TRANSITION,
+      errors.E_ADMISSION_INVITATION_ALREADY_RECORDED,
+      errors.E_ADMISSION_BOOTSTRAP_APPROVAL_CHANGED,
       errors.E_ADMISSION_FORBIDDEN,
       errors.E_ADMISSION_USER_NOT_FOUND,
       errors.E_ADMISSION_UNKNOWN_ACTOR,
@@ -45,6 +48,15 @@ if (process.env.TEST_BUILT_EXPORTS === '1')
     ]) {
       assert.instanceOf(ErrorClass.prototype, errors.E_ADMISSION)
       assert.equal(root.errors[ErrorClass.code as keyof typeof root.errors], ErrorClass)
+    }
+    for (const ConflictClass of [
+      errors.E_ADMISSION_INVALID_TRANSITION,
+      errors.E_ADMISSION_INVITATION_ALREADY_RECORDED,
+      errors.E_ADMISSION_BOOTSTRAP_APPROVAL_CHANGED,
+    ]) {
+      assert.instanceOf(ConflictClass.prototype, errors.E_ADMISSION_CONFLICT)
+      assert.notEqual(ConflictClass.code, errors.E_ADMISSION_CONFLICT.code)
+      assert.equal(ConflictClass.status, 409)
     }
     assert.equal(
       root.errors.E_ADMISSION_INVITATION_DISABLED,

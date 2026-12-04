@@ -50,6 +50,12 @@
 - Type change: `decidedAt` on decision notifications and `notification` on the observer causes of
   `AdmissionPostCommitCause` are required. Code that builds these values by hand (an `onEvent`
   test double, `new E_ADMISSION_POST_COMMIT({ kind: 'observer', ... })`) must supply them.
+- Breaking: each admission conflict has its own code. An invalid decision transition throws
+  `E_ADMISSION_INVALID_TRANSITION`, invitation evidence that is already recorded throws
+  `E_ADMISSION_INVITATION_ALREADY_RECORDED`, and a bootstrap approval replaced or cancelled while
+  its invitation was issued throws `E_ADMISSION_BOOTSTRAP_APPROVAL_CHANGED`. The HTTP `code` and
+  the Ace `failure` value change from `E_ADMISSION_CONFLICT`; the status stays 409, and
+  `instanceof E_ADMISSION_CONFLICT` and `.reason` still match all three. Branch on the new codes.
 - Approval operations on an installation without approval throw `E_ADMISSION_APPROVAL_DISABLED`,
   an `InvalidArgumentsException` that keeps the `E_INVALID_ARGUMENTS_EXCEPTION` code.
 - Operator commands name the real cause on stderr: disabled approval names `config/admission.ts`,

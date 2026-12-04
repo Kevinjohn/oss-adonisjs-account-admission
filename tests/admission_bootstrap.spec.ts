@@ -3,7 +3,11 @@ import { test } from '@japa/runner'
 import { withInvitationEvidence } from '../src/hooks.ts'
 import { TransactionManager } from '@kevinjohn/adonisjs-account-kit/transaction'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
-import { E_ADMISSION_APPROVAL_DISABLED, E_ADMISSION_CONFLICT } from '../src/errors.ts'
+import {
+  E_ADMISSION_APPROVAL_DISABLED,
+  E_ADMISSION_BOOTSTRAP_APPROVAL_CHANGED,
+  E_ADMISSION_CONFLICT,
+} from '../src/errors.ts'
 import {
   E_ACCOUNT_KIT_CAPABILITY_DISABLED,
   E_ACCOUNT_KIT_EMAIL_ALREADY_REGISTERED,
@@ -298,8 +302,10 @@ test.group('admission bootstrap', (group) => {
     const error = await admission.operator
       .bootstrap({ email, role: 'owner' })
       .catch((caught: unknown) => caught)
+    assert.instanceOf(error, E_ADMISSION_BOOTSTRAP_APPROVAL_CHANGED)
     assert.instanceOf(error, E_ADMISSION_CONFLICT)
-    const conflict = error as InstanceType<typeof E_ADMISSION_CONFLICT>
+    const conflict = error as InstanceType<typeof E_ADMISSION_BOOTSTRAP_APPROVAL_CHANGED>
+    assert.equal(conflict.code, 'E_ADMISSION_BOOTSTRAP_APPROVAL_CHANGED')
     assert.equal(conflict.reason, 'bootstrap_approval_changed')
     assert.deepEqual(conflict.cause, {
       name: 'PostCommitException',
@@ -322,11 +328,9 @@ test.group('admission bootstrap', (group) => {
     const error = await admission.operator
       .bootstrap({ email: 'boss@example.test', role: 'owner' })
       .catch((caught: unknown) => caught)
-    assert.instanceOf(error, E_ADMISSION_CONFLICT)
-    assert.equal(
-      (error as InstanceType<typeof E_ADMISSION_CONFLICT>).reason,
-      'bootstrap_approval_changed'
-    )
+    assert.instanceOf(error, E_ADMISSION_BOOTSTRAP_APPROVAL_CHANGED)
+    assert.propertyVal(error, 'code', 'E_ADMISSION_BOOTSTRAP_APPROVAL_CHANGED')
+    assert.propertyVal(error, 'reason', 'bootstrap_approval_changed')
   })
 
   test('list and decisions never see a waiting approval', async ({ assert }) => {

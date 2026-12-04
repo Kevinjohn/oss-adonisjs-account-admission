@@ -127,14 +127,17 @@ Clean break (backed by the rollback release):
 
 ### 2.3 Errors: Compact, Actionable Hierarchy
 
-Instead of 9 bespoke error classes, use **4 domain error classes** (extending a base `E_ADMISSION` exception from `@adonisjs/core/exceptions`) and AdonisJS's built-in `InvalidArgumentsException` / `RuntimeException` for bad config/input:
+Instead of 9 bespoke error classes, use **7 domain error classes** (extending a base `E_ADMISSION` exception from `@adonisjs/core/exceptions`) and AdonisJS's built-in `InvalidArgumentsException` / `RuntimeException` for bad config/input:
 
-| Error                     | HTTP | Purpose                                                                                  |
-| ------------------------- | ---- | ---------------------------------------------------------------------------------------- |
-| `E_ADMISSION_REQUIRED`    | 403  | Account is not admitted; carries `.decision: AdmissionDecision`                          |
-| `E_ADMISSION_CONFLICT`    | 409  | Invalid state transition or bootstrap approval race; carries `.reason`                   |
-| `E_ADMISSION_FORBIDDEN`   | 403  | Actor not authorized to decide or list admissions                                        |
-| `E_ADMISSION_POST_COMMIT` | 500  | Admission change committed, but `onEvent` / post-commit hook failed (`committed = true`) |
+| Error                                     | HTTP | Purpose                                                                                  |
+| ----------------------------------------- | ---- | ---------------------------------------------------------------------------------------- |
+| `E_ADMISSION_REQUIRED`                    | 403  | Account is not admitted; carries `.decision: AdmissionDecision`                          |
+| `E_ADMISSION_CONFLICT`                    | 409  | Base of the three conflicts below; carries `.reason`                                     |
+| `E_ADMISSION_INVALID_TRANSITION`          | 409  | The decision is not allowed from the current approval status                             |
+| `E_ADMISSION_INVITATION_ALREADY_RECORDED` | 409  | The account already has invitation evidence                                              |
+| `E_ADMISSION_BOOTSTRAP_APPROVAL_CHANGED`  | 409  | The bootstrap approval was replaced or cancelled after its invitation was issued         |
+| `E_ADMISSION_FORBIDDEN`                   | 403  | Actor not authorized to decide or list admissions                                        |
+| `E_ADMISSION_POST_COMMIT`                 | 500  | Admission change committed, but `onEvent` / post-commit hook failed (`committed = true`) |
 
 - Bad configuration, disabled approval/domain rules, invalid email/role/cursor, or missing user throw `InvalidArgumentsException` (or `RuntimeException` for missing runtime prerequisites) with clear messages.
 
@@ -175,7 +178,7 @@ Keep the internal module structure lean and cohesive (avoid splitting into 19 ti
 
 1. **Atomic subject locking:** Decisions, operator actions, and requests lock the user row via `kit.users.lock(trx, userId)` inside `TransactionManager.run(...)`.
 2. **State transition table:** Preserve the exact allowed/disallowed transitions (`pending`, `approved`, `rejected`, `revoked`, etc.).
-3. **Bootstrap atomicity & cancellation:** `bootstrap` atomically replaces the operator invitation and waiting approval row via `kit.operator.invite(..., { onIssuedTransaction })`, verifies the pending row after commit (`E_ADMISSION_CONFLICT`), and `cancelBootstrap` removes only the waiting approval row.
+3. **Bootstrap atomicity & cancellation:** `bootstrap` atomically replaces the operator invitation and waiting approval row via `kit.operator.invite(..., { onIssuedTransaction })`, verifies the pending row after commit (`E_ADMISSION_BOOTSTRAP_APPROVAL_CHANGED`), and `cancelBootstrap` removes only the waiting approval row.
 4. **Post-commit notification isolation:** `onEvent` runs **after** commit; a throwing observer never rolls back the committed row and raises `E_ADMISSION_POST_COMMIT`.
 5. **Keyset cursor pagination:** Preserve opaque `[createdAt, id]` cursor pagination and actor authorization on `list`.
 6. **Domain allowlist & confirmation rules:** Preserve exact domain normalization, email-shape validation, and confirmed-address checks.

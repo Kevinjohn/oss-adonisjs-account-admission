@@ -122,9 +122,12 @@ export default defineConfig({
 - **Exceptions**: `E_ADMISSION_REQUIRED` (403, unmet rules), `E_ADMISSION_FORBIDDEN` (403, denied
   decision/list), `E_ADMISSION_USER_NOT_FOUND` (404, missing subject), `E_ADMISSION_UNKNOWN_ACTOR`
   (422, missing actor), `E_ADMISSION_INVALID_LIST_QUERY` (422, invalid status, limit or cursor),
-  `E_ADMISSION_CONFLICT` (409, invalid state transition), `E_ADMISSION_POST_COMMIT` (500, change
-  already committed), `E_ADMISSION_INVALID_SESSION` and `E_ADMISSION_UNVERIFIED_EMAIL` (Account
-  Kit's session and email errors, same code and status). Inspect state before retrying and see the
+  `E_ADMISSION_INVALID_TRANSITION` (409, invalid state transition),
+  `E_ADMISSION_INVITATION_ALREADY_RECORDED` (409, evidence already recorded),
+  `E_ADMISSION_BOOTSTRAP_APPROVAL_CHANGED` (409, bootstrap approval replaced or cancelled), all
+  three `instanceof E_ADMISSION_CONFLICT`, `E_ADMISSION_POST_COMMIT` (500, change already
+  committed), `E_ADMISSION_INVALID_SESSION` and `E_ADMISSION_UNVERIFIED_EMAIL` (Account Kit's
+  session and email errors, same code and status). Inspect state before retrying and see the
   [tagged follow-up cause](docs/reference/admission.md#handle-failures).
 - **Testing**: `using fake = await fakeAdmission(app, { isAdmitted: async () => false })` from
   `@kevinjohn/adonisjs-account-admission/testing`. Scoped overrides also apply to calls from

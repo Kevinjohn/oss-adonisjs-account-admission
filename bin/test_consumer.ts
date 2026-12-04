@@ -130,6 +130,9 @@ try {
     for (const ErrorClass of [
       errors.E_ADMISSION_REQUIRED,
       errors.E_ADMISSION_CONFLICT,
+      errors.E_ADMISSION_INVALID_TRANSITION,
+      errors.E_ADMISSION_INVITATION_ALREADY_RECORDED,
+      errors.E_ADMISSION_BOOTSTRAP_APPROVAL_CHANGED,
       errors.E_ADMISSION_FORBIDDEN,
       errors.E_ADMISSION_POST_COMMIT,
     ]) {

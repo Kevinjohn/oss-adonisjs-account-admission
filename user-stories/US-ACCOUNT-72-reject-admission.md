@@ -47,7 +47,7 @@ flowchart TD
   G -->|Missing target| M["Throw E_ADMISSION_USER_NOT_FOUND"]
   G -->|Same account| X
   G --> H["applyTransition checks current state and writes rejected"]
-  H -->|Invalid transition| Y["Throw E_ADMISSION_CONFLICT"]
+  H -->|Invalid transition| Y["Throw E_ADMISSION_INVALID_TRANSITION"]
   H --> I["Commit and offer admission.rejected to onEvent"]
   I --> J["Return the updated record"]
   I -->|Observer or committed cleanup fails| Z["Throw E_ADMISSION_POST_COMMIT"]

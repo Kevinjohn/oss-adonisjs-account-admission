@@ -9,7 +9,8 @@ import BootstrapAdmission from '../commands/bootstrap.ts'
 import type { AdmissionConfig } from '../src/types.ts'
 import {
   E_ADMISSION_APPROVAL_DISABLED,
-  E_ADMISSION_CONFLICT,
+  E_ADMISSION_INVALID_TRANSITION,
+  E_ADMISSION_INVITATION_ALREADY_RECORDED,
   E_ADMISSION_INVITATION_DISABLED,
   E_ADMISSION_POST_COMMIT,
   E_ADMISSION_USER_NOT_FOUND,
@@ -76,12 +77,14 @@ test.group('admission runtime commands', (group) => {
     const revoke = await kernel.exec<typeof RevokeAdmission>('admission:revoke', [
       'person@example.test',
     ])
-    assert.equal(revoke.failure, 'E_ADMISSION_CONFLICT')
+    assert.equal(revoke.failure, 'E_ADMISSION_INVALID_TRANSITION')
     assert.equal(revoke.exitCode, 1)
-    assert.instanceOf(revoke.error, E_ADMISSION_CONFLICT)
+    assert.instanceOf(revoke.error, E_ADMISSION_INVALID_TRANSITION)
     assert.lengthOf(stderr(), 2)
-    assert.include(stderr()[1].message, 'E_ADMISSION_CONFLICT')
-    assert.include(stderr()[1].message, 'Cannot revoke an account whose approval is pending')
+    assert.include(
+      stderr()[1].message,
+      'E_ADMISSION_INVALID_TRANSITION: Cannot revoke an account whose approval is pending'
+    )
 
     const grant = await kernel.exec<typeof GrantInvitationEvidence>('admission:grant-invitation', [
       'missing@example.test',
@@ -112,6 +115,18 @@ test.group('admission runtime commands', (group) => {
       [{ result: 'granted', userId: person.id, email: person.email, role: 'member' }]
     )
     assert.lengthOf(optional.stderr(), 0)
+    const duplicate = await optional.kernel.exec<typeof GrantInvitationEvidence>(
+      'admission:grant-invitation',
+      ['optional@example.test']
+    )
+    assert.equal(duplicate.exitCode, 1)
+    assert.equal(duplicate.failure, 'E_ADMISSION_INVITATION_ALREADY_RECORDED')
+    assert.instanceOf(duplicate.error, E_ADMISSION_INVITATION_ALREADY_RECORDED)
+    assert.lengthOf(optional.stderr(), 1)
+    assert.include(
+      optional.stderr()[0].message,
+      'E_ADMISSION_INVITATION_ALREADY_RECORDED: Invitation evidence is already recorded'
+    )
 
     const disabled = await kernelFor({ domains: { allowed: ['example.test'] } })
     const refused = await disabled.kernel.exec<typeof GrantInvitationEvidence>(

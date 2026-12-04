@@ -33,7 +33,7 @@ flowchart TD
   D --> R["Return updated record"]
   R -->|Ace entry| E["Print result"]
   B -->|Refused| X["Reject before updating approval"]
-  C -->|Invalid transition| Y["Throw E_ADMISSION_CONFLICT"]
+  C -->|Invalid transition| Y["Throw E_ADMISSION_INVALID_TRANSITION"]
   D -->|Observer or committed cleanup fails| Z["Surface committed failure; approval change remains"]
 ```
 

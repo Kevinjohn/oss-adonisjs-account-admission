@@ -43,6 +43,35 @@ class AdmissionConflictException extends AdmissionException {
   }
 }
 
+class AdmissionInvalidTransitionException extends AdmissionConflictException {
+  static code = 'E_ADMISSION_INVALID_TRANSITION'
+  static status = 409
+
+  constructor(message: string) {
+    super('invalid_transition', message)
+  }
+}
+
+class AdmissionInvitationAlreadyRecordedException extends AdmissionConflictException {
+  static code = 'E_ADMISSION_INVITATION_ALREADY_RECORDED'
+  static status = 409
+  static message = 'Invitation evidence is already recorded'
+
+  constructor() {
+    super('invitation_already_recorded', AdmissionInvitationAlreadyRecordedException.message)
+  }
+}
+
+class AdmissionBootstrapApprovalChangedException extends AdmissionConflictException {
+  static code = 'E_ADMISSION_BOOTSTRAP_APPROVAL_CHANGED'
+  static status = 409
+  static message = 'Bootstrap approval was replaced or cancelled. Run bootstrap again.'
+
+  constructor(options?: { cause?: unknown }) {
+    super('bootstrap_approval_changed', AdmissionBootstrapApprovalChangedException.message, options)
+  }
+}
+
 class AdmissionForbiddenException extends AdmissionException {
   static code = 'E_ADMISSION_FORBIDDEN'
   static status = 403
@@ -109,8 +138,14 @@ class AdmissionPostCommitException extends AdmissionException {
 export const E_ADMISSION = AdmissionException
 /** The account needs to meet the requirements in `.decision`. */
 export const E_ADMISSION_REQUIRED = AdmissionRequiredException
-/** The current admission state conflicts with the attempted change. */
+/** Base of the admission conflicts; `.reason` names which one. */
 export const E_ADMISSION_CONFLICT = AdmissionConflictException
+/** The decision is not allowed from the account's current approval status. */
+export const E_ADMISSION_INVALID_TRANSITION = AdmissionInvalidTransitionException
+/** The account already has invitation evidence. */
+export const E_ADMISSION_INVITATION_ALREADY_RECORDED = AdmissionInvitationAlreadyRecordedException
+/** The bootstrap approval was replaced or cancelled after its invitation was issued. */
+export const E_ADMISSION_BOOTSTRAP_APPROVAL_CHANGED = AdmissionBootstrapApprovalChangedException
 /** The actor cannot decide or list admissions. */
 export const E_ADMISSION_FORBIDDEN = AdmissionForbiddenException
 /** The requested subject account does not exist. */

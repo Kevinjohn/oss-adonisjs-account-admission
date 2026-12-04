@@ -1,7 +1,7 @@
 import { test } from '@japa/runner'
 import type { UserId } from '@kevinjohn/adonisjs-account-kit/types'
 import { DateTime } from 'luxon'
-import { E_ADMISSION_CONFLICT } from '../src/errors.ts'
+import { E_ADMISSION_CONFLICT, E_ADMISSION_INVALID_TRANSITION } from '../src/errors.ts'
 import { resolveNextApprovalStatus, type AdmissionTransition } from '../src/decisions.ts'
 import { withInvitationEvidence } from '../src/hooks.ts'
 import { allowDecisions, makeAdmission, writeAdmissionRow } from './helpers/admission.ts'
@@ -10,6 +10,15 @@ import { dbTime } from './helpers/db_time.ts'
 import { insertUser } from './helpers/fakes.ts'
 
 type Status = 'approved' | 'rejected' | 'revoked'
+
+function thrownBy(run: () => unknown): unknown {
+  try {
+    run()
+  } catch (error) {
+    return error
+  }
+  return undefined
+}
 
 const approvalOnly = { approval: { required: true as const, authorize: allowDecisions } }
 const authentication = { strategy: 'session' as const, guard: 'web' }
@@ -29,7 +38,14 @@ test.group('admission transitions', () => {
       ][]) {
         const start = from === 'none' ? null : (from as Status)
         if (expected) assert.equal(resolveNextApprovalStatus(start, transition), expected)
-        else assert.throws(() => resolveNextApprovalStatus(start, transition), E_ADMISSION_CONFLICT)
+        else {
+          const error = thrownBy(() => resolveNextApprovalStatus(start, transition))
+          assert.instanceOf(error, E_ADMISSION_INVALID_TRANSITION)
+          assert.instanceOf(error, E_ADMISSION_CONFLICT)
+          assert.propertyVal(error, 'code', 'E_ADMISSION_INVALID_TRANSITION')
+          assert.propertyVal(error, 'status', 409)
+          assert.propertyVal(error, 'reason', 'invalid_transition')
+        }
       }
   })
 })

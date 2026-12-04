@@ -34,7 +34,7 @@ flowchart TD
   R -->|Ace entry| E["Print grant result"]
   B -->|Disabled, invalid options or missing user| Y["Refuse before writing"]
   D -->|Observer or committed cleanup fails| Z["Report committed failure; inspect record before retrying"]
-  C -->|Existing evidence| X["Throw E_ADMISSION_CONFLICT"]
+  C -->|Existing evidence| X["Throw E_ADMISSION_INVITATION_ALREADY_RECORDED"]
 ```
 
 **Code references:** [`commands/grant_invitation.ts`](../commands/grant_invitation.ts), [`src/operator.ts`](../src/operator.ts), [`src/notifications.ts`](../src/notifications.ts)
