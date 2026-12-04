@@ -54,6 +54,8 @@ const serviceByProxy = new WeakMap<AccountAdmission, AccountAdmission>()
  * Run a lookup in the caller's `trx`. Without one, read the primary, never a read replica. On
  * SQLite, read in a package transaction: inside another Account Kit or Admission transaction it
  * throws at once instead of waiting for the single connection.
+ *
+ * @throws {AggregateError} On SQLite, if transaction work and cleanup fail before a commit is confirmed.
  */
 function lookup<T>(
   db: AdmissionDependencies['db'],
@@ -187,6 +189,7 @@ export class AccountAdmission {
    * ```
    *
    * @throws {RuntimeException} On SQLite, without `trx` inside an Account Kit or Admission transaction.
+   * @throws {AggregateError} On SQLite, if transaction work and cleanup fail before a commit is confirmed.
    */
   async isAdmitted(userId: UserId, trx?: Trx): Promise<boolean> {
     const { db, config } = AccountAdmission.#dependencies(this)
@@ -208,6 +211,7 @@ export class AccountAdmission {
    * ```
    *
    * @throws {RuntimeException} On SQLite, without `trx` inside an Account Kit or Admission transaction.
+   * @throws {AggregateError} On SQLite, if transaction work and cleanup fail before a commit is confirmed.
    */
   async record(userId: UserId, trx?: Trx): Promise<AdmissionRecord | null> {
     return lookup(AccountAdmission.#dependencies(this).db, trx, async (users, admissions) => {
