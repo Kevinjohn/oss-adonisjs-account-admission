@@ -279,10 +279,10 @@ test.group('admission row integrity', (group) => {
       .orderBy('created_at', 'asc')
       .orderBy('id', 'asc')
       .limit(11)
-    assert.match(
-      await plan(page),
-      /USING (COVERING )?INDEX account_admissions_status_created_at_id_index/
-    )
+    const pagePlan = await plan(page)
+    assert.match(pagePlan, /USING (COVERING )?INDEX account_admissions_status_created_at_id_index/)
+    // The index also serves the keyset order, so the page is not sorted row by row.
+    assert.notInclude(pagePlan, 'TEMP B-TREE')
     const cleanup = kit.db
       .from('account_admissions')
       .where('approval_actor_id', 1)
