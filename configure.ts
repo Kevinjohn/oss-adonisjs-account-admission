@@ -167,6 +167,7 @@ async function canRegisterMiddleware(
  * Installs the admission migration, configuration, provider and Ace commands,
  * and registers opt-in named middleware in a conventional kernel when present.
  * Existing configuration and migration files are preserved, including the Account Kit migration.
+ * A warning names `--users-table` and `--user-id-type` when an existing migration makes them moot.
  */
 export async function configure(command: Configure): Promise<void> {
   const root = command.app.makePath()
@@ -213,8 +214,15 @@ export async function configure(command: Configure): Promise<void> {
   }
 
   await codemods.makeUsingStub(stubsRoot, 'config/admission.stub', {})
-  if (migration.alreadyWritten) command.logger.info(`Skipped ${migration.destination}`)
-  else
+  if (migration.alreadyWritten) {
+    command.logger.info(`Skipped ${migration.destination}`)
+    if (migration.ignoredFlags.length)
+      command.logger.warning(
+        `Ignored ${migration.ignoredFlags.join(' and ')} because ${migration.destination} exists. ` +
+          'If it was generated and never applied, delete it and run configure again. ' +
+          'Otherwise change the applied table with a new forward migration'
+      )
+  } else
     await codemods.makeUsingStub(stubsRoot, 'make/migration/create_account_admissions.stub', {
       migration: migration.template,
     })

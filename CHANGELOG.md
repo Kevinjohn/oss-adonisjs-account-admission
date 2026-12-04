@@ -5,6 +5,8 @@
 - Rerunning configure keeps a `defineCommands({ exclude })` entry imported from
   `@kevinjohn/adonisjs-account-admission/define_commands`, including under an alias, and no
   longer adds the full command loader beside it.
+- Configure warns when it ignores `--users-table` or `--user-id-type` because an admission
+  migration already exists, and says how to regenerate or migrate forward.
 
 ## 0.9.0 - 2026-12-02
 

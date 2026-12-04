@@ -183,6 +183,42 @@ test.group('admission configure', () => {
     }
   }).timeout(commandTimeout)
 
+  test('warns that {flag} is ignored when the migration exists and keeps the file')
+    .with([{ flag: '--users-table=members' }, { flag: '--user-id-type=uuid' }])
+    .timeout(commandTimeout)
+    .run(async ({ assert, fs }, { flag }) => {
+      const { root, run } = await fixture(fs)
+      const printed: string[] = []
+      const log = console.log
+      const runLogged = async (...args: string[]) => {
+        printed.length = 0
+        console.log = (...parts: unknown[]) => printed.push(parts.join(' '))
+        try {
+          await run(...args)
+        } finally {
+          console.log = log
+        }
+        return printed.filter((line) => line.includes('Ignored'))
+      }
+      try {
+        await run()
+        const [file] = await readdir(join(root, 'database/migrations'))
+        const path = join(root, 'database/migrations', file)
+        const migration = await readFile(path, 'utf8')
+
+        const warnings = await runLogged(flag)
+        assert.lengthOf(warnings, 1)
+        const [warning] = warnings
+        assert.include(warning, `Ignored ${flag.split('=')[0]} because database/migrations/${file}`)
+        assert.include(warning, 'never applied, delete it and run configure again')
+        assert.include(warning, 'forward migration')
+        assert.equal(await readFile(path, 'utf8'), migration)
+        assert.deepEqual(await runLogged(), [])
+      } finally {
+        await rm(root, { recursive: true, force: true })
+      }
+    })
+
   test('keeps the Account Kit migration and existing provider and command imports on upgrade', async ({
     assert,
     fs,
