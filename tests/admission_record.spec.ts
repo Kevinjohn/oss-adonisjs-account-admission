@@ -118,6 +118,20 @@ test.group('admission record', (group) => {
       assert.deepEqual(userReads, [false, false])
     }
   })
+
+  test('reads without a trx through a Lucid global transaction', async ({ assert }) => {
+    const { admission } = await makeAdmission(kit, invitationOnly)
+    await kit.db.beginGlobalTransaction()
+    try {
+      const person = await insertUser(kit)
+      await writeAdmissionRow(kit, person.id, { invited: true })
+      assert.isTrue(await admission.isAdmitted(person.id))
+      // eslint-disable-next-line @unicorn/no-await-expression-member -- Assert the result at the call site.
+      assert.equal((await admission.record(person.id))?.userId, person.id)
+    } finally {
+      await kit.db.rollbackGlobalTransaction()
+    }
+  })
 })
 
 test.group('admission lookups inside an admission transaction', (group) => {

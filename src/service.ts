@@ -65,6 +65,8 @@ function lookup<T>(
 ): Promise<T> {
   if (trx) return read(trx, trx)
   const primary = db.connection(undefined, { mode: 'write' })
+  // A Lucid global transaction (test suites) owns the connection: read through it, as before.
+  if (primary.isTransaction) return read(undefined, primary)
   if (primary.dialect.name === 'better-sqlite3' || primary.dialect.name === 'sqlite3')
     return new TransactionManager(db).run((own) => read(own, own))
   return read(undefined, primary)
