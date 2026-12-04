@@ -36,7 +36,7 @@ test.group('admission bootstrap', (group) => {
     assert.include(stderr[0].message, 'bearer secret')
     assert.include(
       stderr[1].message,
-      'The approval attaches when the account accepts this invitation through withInvitationEvidence(); otherwise run admission:approve <email>.'
+      'The approval attaches when the account accepts this invitation through withInvitationEvidence(); otherwise run admission:approve boss@example.test.'
     )
   })
 

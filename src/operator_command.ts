@@ -71,7 +71,7 @@ export function writeBootstrapResult(command: OperatorCommand, result: OperatorI
     )
   command.logger.logError(
     command.logger.prepareWarning(
-      'The approval attaches when the account accepts this invitation through withInvitationEvidence(); otherwise run admission:approve <email>.'
+      `The approval attaches when the account accepts this invitation through withInvitationEvidence(); otherwise run admission:approve ${invitation.email}.`
     )
   )
   writeResult(command, {
