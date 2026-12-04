@@ -117,7 +117,8 @@ export const E_ADMISSION_INVITATION_DISABLED = AdmissionInvitationDisabledExcept
  */
 export const E_ADMISSION_INVALID_SESSION = AdmissionInvalidSessionException
 /**
- * The account has not confirmed its address. An `E_ACCOUNT_KIT_UNVERIFIED_EMAIL` with that code.
+ * The account is not active (claimed) in Account Kit. An `E_ACCOUNT_KIT_UNVERIFIED_EMAIL` with that
+ * code.
  */
 export const E_ADMISSION_UNVERIFIED_EMAIL = AdmissionUnverifiedEmailException
 /** The operation committed before a follow-up failed. */
