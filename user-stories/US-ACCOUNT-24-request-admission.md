@@ -35,8 +35,8 @@ flowchart TD
   C --> D["Stamp requested_at only on first undecided request; otherwise leave row unchanged"]
   D --> E["Commit; withAdmissionNotification calls the observer only on the first undecided request when configured"]
   B -->|Approval disabled or credential refused| X["Propagate the refusal before writing"]
-  C -->|Inactive| Y["Throw E_ACCOUNT_KIT_UNVERIFIED_EMAIL"]
-  C -->|User missing| V["Throw E_ACCOUNT_KIT_INVALID_SESSION"]
+  C -->|Inactive| Y["Throw E_ADMISSION_UNVERIFIED_EMAIL"]
+  C -->|User missing| V["Throw E_ADMISSION_INVALID_SESSION"]
   E -->|Success| R["Return the admission record"]
   E -->|Observer or committed cleanup fails| Z["Surface E_ADMISSION_POST_COMMIT; saved request remains"]
 ```

@@ -59,15 +59,22 @@ export async function withAdmissionNotification<T>(
     capture.attempt = { state: 'closed' }
   }
 
-  try {
-    const happened = event(committed.value)
-    if (happened) await config.onEvent?.(happened)
-  } catch (observer) {
-    throw new E_ADMISSION_POST_COMMIT(
-      committed.state === 'cleanup_failed'
-        ? { kind: 'transaction_and_observer', transaction: committed.cause, observer }
-        : { kind: 'observer', observer }
-    )
+  const notification = event(committed.value)
+  if (notification && config.onEvent) {
+    try {
+      await config.onEvent(notification)
+    } catch (observer) {
+      throw new E_ADMISSION_POST_COMMIT(
+        committed.state === 'cleanup_failed'
+          ? {
+              kind: 'transaction_and_observer',
+              transaction: committed.cause,
+              observer,
+              notification,
+            }
+          : { kind: 'observer', observer, notification }
+      )
+    }
   }
   if (committed.state === 'cleanup_failed')
     throw new E_ADMISSION_POST_COMMIT({ kind: 'transaction', transaction: committed.cause })

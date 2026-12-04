@@ -62,15 +62,23 @@ owns HTTP response rendering and what admission information it exposes to each c
 | `E_ADMISSION_INVITATION_DISABLED` |    500 | The operator attempted to record invitation evidence when it is disabled. See [trusted shell operations](../guide/approval-operations.md#trusted-shell). |
 | `E_ADMISSION_CONFLICT`            |    409 | See `reason` for invalid transition, existing evidence, or changed bootstrap approval.                                                                   |
 | `E_ADMISSION_POST_COMMIT`         |    500 | The record changed before an observer or other follow-up failed. Inspect stored state before retrying.                                                   |
+| `E_ADMISSION_INVALID_SESSION`     |    401 | The signed-in account no longer exists. Subclass of Kit's `E_ACCOUNT_KIT_INVALID_SESSION`; its `code` stays `E_ACCOUNT_KIT_INVALID_SESSION`.             |
+| `E_ADMISSION_UNVERIFIED_EMAIL`    |    403 | The account is not active (claimed). Subclass of Kit's `E_ACCOUNT_KIT_UNVERIFIED_EMAIL`; its `code` stays `E_ACCOUNT_KIT_UNVERIFIED_EMAIL`.              |
 
 Admission propagates callback failures, including Kit's `E_ACCOUNT_KIT_INVALID_SESSION` when a
 credential needs fresh sign-in. Account Kit can also refuse an inactive account on routes that
 require one. `onEvent` receives an operation ID and record identifiers after commit. Use it for follow-up work such as
-notifications. An observer failure leaves the committed write in place.
+notifications. An observer failure leaves the committed write in place. Each committed operation
+makes at most one `onEvent` call, and calls from separate operations can finish in any order.
+Decision notifications carry the stored `actorId` and the record's `decidedAt`: order decisions
+for one user by `decidedAt`, or re-read the record.
 
 `E_ADMISSION_POST_COMMIT.cause` is a tagged object. Its `kind` is `transaction`, `observer`,
 or `transaction_and_observer`. The corresponding `transaction` and `observer` fields retain
-the underlying failure values. A `bootstrap_approval_changed` conflict carries the safe
+the underlying failure values. When `onEvent` threw, `notification` holds the payload it did not
+deliver. Retrying the operation does not notify again, so redeliver `cause.notification` from the
+handler that catches `E_ADMISSION_POST_COMMIT`. A process crash between commit and the callback
+still loses the notification; the stored record is authoritative. A `bootstrap_approval_changed` conflict carries the safe
 Account Kit operator fault in `cause` if a follow-up also failed after issuing the invitation.
 
 ## Replace a service member during a test

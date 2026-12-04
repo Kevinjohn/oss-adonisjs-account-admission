@@ -68,6 +68,7 @@ export async function applyOperatorDecision(
       type: `admission.${approvalStatusByTransition[transition]}`,
       userId: record.userId,
       actorId: null,
+      decidedAt: record.approval!.decidedAt,
       operationId,
       source: 'operator',
     })

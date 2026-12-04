@@ -1,8 +1,4 @@
 import type { AccountKit } from '@kevinjohn/adonisjs-account-kit'
-import {
-  E_ACCOUNT_KIT_INVALID_SESSION,
-  E_ACCOUNT_KIT_UNVERIFIED_EMAIL,
-} from '@kevinjohn/adonisjs-account-kit/errors'
 import { sqlTimestamp } from '@kevinjohn/adonisjs-account-kit/transaction'
 import type {
   AccountUser,
@@ -22,7 +18,11 @@ import {
   normalizeEmail,
   requireApproval,
 } from './domain.ts'
-import { E_ADMISSION_REQUIRED } from './errors.ts'
+import {
+  E_ADMISSION_INVALID_SESSION,
+  E_ADMISSION_REQUIRED,
+  E_ADMISSION_UNVERIFIED_EMAIL,
+} from './errors.ts'
 import { withAdmissionNotification } from './notifications.ts'
 import {
   applyOperatorDecision,
@@ -129,14 +129,15 @@ export class AccountAdmission {
   ): Promise<{ account: CurrentAccount; decision: AdmissionDecision }> {
     return this.kit.authentication.withCurrent(input, async ({ account, trx }) => {
       const user = await this.kit.users.findById(input.userId, trx)
-      if (!user) throw new E_ACCOUNT_KIT_INVALID_SESSION()
+      if (!user) throw new E_ADMISSION_INVALID_SESSION()
       return { account, decision: await this.decide(user, trx) }
     })
   }
 
   /**
-   * The gate for protected routes. Like `current`, then throws `E_ACCOUNT_KIT_UNVERIFIED_EMAIL` for an
-   * unconfirmed account (unless `active: false`) and `E_ADMISSION_REQUIRED` unless admitted.
+   * The gate for protected routes. Like `current`, then throws `E_ADMISSION_UNVERIFIED_EMAIL` (an
+   * `E_ACCOUNT_KIT_UNVERIFIED_EMAIL`) for an unconfirmed account (unless `active: false`) and
+   * `E_ADMISSION_REQUIRED` unless admitted.
    *
    * @example
    * ```ts
@@ -150,8 +151,7 @@ export class AccountAdmission {
     options: { active?: boolean } = {}
   ): Promise<{ account: CurrentAccount; decision: AdmissionDecision }> {
     const result = await this.current(input)
-    if (options.active !== false && !result.account.active)
-      throw new E_ACCOUNT_KIT_UNVERIFIED_EMAIL()
+    if (options.active !== false && !result.account.active) throw new E_ADMISSION_UNVERIFIED_EMAIL()
     if (!result.decision.admitted) throw new E_ADMISSION_REQUIRED(result.decision)
     return result
   }
@@ -230,9 +230,9 @@ export class AccountAdmission {
       AccountAdmission.#dependencies(this).config,
       (capture) =>
         this.kit.authentication.withCurrent(input, async ({ account, trx }) => {
-          if (!account.active) throw new E_ACCOUNT_KIT_UNVERIFIED_EMAIL()
+          if (!account.active) throw new E_ADMISSION_UNVERIFIED_EMAIL()
           const user = await this.kit.users.findById(input.userId, trx)
-          if (!user) throw new E_ACCOUNT_KIT_INVALID_SESSION()
+          if (!user) throw new E_ADMISSION_INVALID_SESSION()
           let row = await readAdmissionRow(trx, user.id)
           const firstRequest = !row || row.requested_at === null
           // A decided account has nothing for an approver to act on.
