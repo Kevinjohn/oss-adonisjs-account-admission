@@ -40,7 +40,8 @@ export default defineConfig({
   },
 
   /**
-   * Receives admission events after commit. Send notifications from this callback.
+   * Receives admission notifications after commit, at most one call per committed operation.
+   * Calls can finish in any order: order decisions by decidedAt, or re-read the record.
    */
-  // onEvent: async (event) => {},
+  // onEvent: async (notification) => {},
 })

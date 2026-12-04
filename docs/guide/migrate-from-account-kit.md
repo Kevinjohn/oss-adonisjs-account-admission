@@ -7,6 +7,10 @@ migration history and add an application migration that reconciles the table wit
 schema.
 Use the application's audit history to classify decisions with a null approver ID as either an
 operator decision or a user decision whose approver was deleted. The old row alone is ambiguous.
+Until a row is reconciled, Admission reads a decision without a decision time or a valid actor
+(`approval_actor_kind` `user`, or `operator` with a null approver ID) as no decision: the gate
+refuses it, `list` shows it as `pending` once requested, and an approver or operator can decide it
+again. Invitation approval leaves it alone.
 Upgrade Account Kit and Account Admission together using the pair in
 [Getting started](getting-started.md).
 

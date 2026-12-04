@@ -15,9 +15,10 @@ import {
   E_ADMISSION_INVITATION_DISABLED,
   E_ADMISSION_USER_NOT_FOUND,
 } from './errors.ts'
-import { withAdmissionEvent } from './events.ts'
+import { withAdmissionNotification } from './notifications.ts'
 import {
   admissionTable,
+  deleteStaleBootstrapApprovals,
   readAdmissionRow,
   readBootstrapWaiting,
   toAdmissionRecord,
@@ -25,6 +26,8 @@ import {
 } from './store.ts'
 import type { AdmissionDependencies, AdmissionRecord } from './types.ts'
 
+// Copies Account Kit 0.16.0's invitation role length, which Kit does not export;
+// tests/admission_kit_limits.spec.ts compares them.
 function requireRole(role: unknown): void {
   if (typeof role !== 'string' || role.length < 1 || role.length > 64)
     throw new InvalidArgumentsException('Invalid role')
@@ -57,17 +60,21 @@ export async function applyOperatorDecision(
 ): Promise<AdmissionRecord> {
   requireApproval(deps.config)
   const operationId = randomUUID()
-  return withAdmissionEvent(
+  return withAdmissionNotification(
     deps.config,
     (capture) =>
       new TransactionManager(deps.db).run(async (trx) => {
         const subject = await lockSubject(deps, trx, input.email)
-        return capture(trx, await applyTransition(trx, subject, transition, { kind: 'operator' }))
+        const record = await applyTransition(trx, subject, transition, { kind: 'operator' })
+        // Recovery path for a bootstrap whose invitation was consumed without the evidence hook.
+        await deleteStaleBootstrapApprovals(trx)
+        return capture(trx, record)
       }),
     (record) => ({
       type: `admission.${approvalStatusByTransition[transition]}`,
       userId: record.userId,
       actorId: null,
+      decidedAt: record.approval!.decidedAt,
       operationId,
       source: 'operator',
     })
@@ -87,7 +94,7 @@ export async function grantOperatorInvitation(
   if (!deps.config.invitation) throw new E_ADMISSION_INVITATION_DISABLED()
   if (input.role !== undefined) requireRole(input.role)
   const operationId = randomUUID()
-  return withAdmissionEvent(
+  return withAdmissionNotification(
     deps.config,
     (capture) =>
       new TransactionManager(deps.db).run(async (trx) => {
@@ -141,6 +148,9 @@ export async function bootstrapOperatorInvitation(
     deliver: 'print',
     onIssuedTransaction: async (invitation, trx) => {
       const now = sqlTimestamp(trx, DateTime.utc())
+      // Sweep first: it locks rows in the same order as a concurrent sweep, so neither waits on
+      // a row the other already holds. The delete then touches only this address's live row.
+      await deleteStaleBootstrapApprovals(trx)
       await trx.from(admissionTable).where('bootstrap_email', email).whereNull('user_id').delete()
       await trx.table(admissionTable).insert({
         user_id: null,
@@ -166,7 +176,12 @@ export async function bootstrapOperatorInvitation(
   return issued
 }
 
-/** Delete the waiting approval for `email`. The Account Kit invitation remains usable. */
+/**
+ * Delete the waiting approval for `email`. The Account Kit invitation remains usable. Without
+ * cancellation, a waiting approval is removed when an account accepts its invitation, or once
+ * that invitation is expired or gone, by the next bootstrap, invitation acceptance or operator
+ * approve or revoke.
+ */
 export async function cancelBootstrap(
   deps: AdmissionDependencies,
   email: unknown

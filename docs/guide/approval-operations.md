@@ -11,8 +11,9 @@ Use `admission.list({ ...actor, status, cursor, limit })` from an owner or appro
 `actor.actorId` from the host's authenticated context. The package checks the actor's admission and calls
 `authorize.list(actor, { trx })`. `status: 'pending'` lists requested accounts with no decision.
 Omit `status` for records of all states. `limit` defaults to 25 and accepts 1–100. Pass
-`nextCursor` back unchanged for the next page. A null cursor ends pagination. A page may be shorter
-than the limit if the account adapter could no longer find some accounts.
+`nextCursor` back unchanged for the next page. Only a null cursor ends pagination. A page may be
+shorter than the limit, or empty with a cursor, when the account adapter can no longer find some
+accounts: one call reads at most ten page-sized batches.
 
 Call `approve`, `reject` or `revoke` with `{ ...actor, userId }`. The service checks the actor and
 calls `authorize.decide(actor, userId, { trx })` before loading the target account. A denied actor
@@ -93,13 +94,24 @@ application's approval-authorisation callbacks. Approve, revoke and bootstrap re
 be enabled. Bootstrap also uses Account Kit's invitation capability. The grant command requires
 `invitation` to be configured (`{ required: true }` or `{ required: false }` for optional evidence);
 when `invitation` is omitted, it exits non-zero with `E_ADMISSION_INVITATION_DISABLED` and points
-operators to `admission:approve`.
+operators to `config/admission.ts`, or to `admission:approve` when approval is enabled. Without
+approval, approve, revoke and bootstrap exit non-zero with a line stating that approval is
+disabled in `config/admission.ts`. A conflict prints the conflict's own message. Any other
+failure prints only its code and error name: the underlying message can hold a secret such as a
+link.
 
-Bootstrap prints a secret invitation link. Share it through a trusted channel. A later bootstrap
-replaces the pending pair. With the [invitation acceptance hook](rules-and-routes.md#record-evidence-and-clean-up-on-deletion)
+Bootstrap prints a secret invitation link. Share it through a trusted channel. Its JSON result
+reports `approvalState: 'waiting'` (`approval: 'approved'` is the decision it waits to record), and
+stderr repeats that the approval attaches when the account accepts this invitation through
+`withInvitationEvidence()`; otherwise run `admission:approve <email>`. A later bootstrap replaces
+the pending pair. With the [invitation acceptance hook](rules-and-routes.md#record-evidence-and-clean-up-on-deletion)
 installed, the matching invitation can attach its waiting approval on acceptance. The stored
-decision retains the operator provenance and the time it was issued. A different accepted
-invitation clears the waiting approval if its companion invitation expired or was removed.
+decision retains the operator provenance and the time it was issued. If the account already
+has an admission row without a decision, the approval moves onto it; a recorded decision is
+kept. A waiting approval whose invitation expired over a minute ago, was revoked or removed, or
+was accepted without the hook is stale. The next bootstrap, any invitation acceptance through the hook, or an
+operator approve or revoke deletes every stale waiting approval. After an acceptance without the
+hook, run `admission:approve` for the account.
 Cancelling bootstrap leaves the invitation usable on its ordinary terms.
 
 Explicit user and operator decision methods deliver admission notifications after commit.
