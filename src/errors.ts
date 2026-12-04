@@ -60,7 +60,7 @@ class AdmissionInvalidListQueryException extends AdmissionException {
 class AdmissionInvitationDisabledException extends InvalidArgumentsException {
   static code = 'E_ADMISSION_INVITATION_DISABLED'
   static message =
-    'This installation does not use invitation evidence. Run admission:approve to admit a waiting account.'
+    'This installation does not use invitation evidence. Enable invitation in config/admission.ts, or run admission:approve when approval is enabled.'
 
   constructor() {
     super(AdmissionInvitationDisabledException.message)

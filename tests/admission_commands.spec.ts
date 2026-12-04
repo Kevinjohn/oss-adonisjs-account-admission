@@ -7,6 +7,7 @@ import GrantInvitationEvidence from '../commands/grant_invitation.ts'
 import BootstrapAdmission from '../commands/bootstrap.ts'
 import type { AdmissionConfig } from '../src/types.ts'
 import {
+  E_ADMISSION_APPROVAL_DISABLED,
   E_ADMISSION_CONFLICT,
   E_ADMISSION_INVITATION_DISABLED,
   E_ADMISSION_POST_COMMIT,
@@ -79,6 +80,7 @@ test.group('admission runtime commands', (group) => {
     assert.instanceOf(revoke.error, E_ADMISSION_CONFLICT)
     assert.lengthOf(stderr(), 2)
     assert.include(stderr()[1].message, 'E_ADMISSION_CONFLICT')
+    assert.include(stderr()[1].message, 'Cannot revoke an account whose approval is pending')
 
     const grant = await kernel.exec<typeof GrantInvitationEvidence>('admission:grant-invitation', [
       'missing@example.test',
@@ -125,6 +127,54 @@ test.group('admission runtime commands', (group) => {
     assert.include(disabled.stderr()[0].message, 'E_ADMISSION_INVITATION_DISABLED')
     assert.include(disabled.stderr()[0].message, 'does not use invitation evidence')
     assert.include(disabled.stderr()[0].message, 'admission:approve')
+  })
+
+  test('on a domains-only install the grant advice leads to the approval-disabled line', async ({
+    assert,
+  }) => {
+    await insertUser(kit, { email: 'domains@example.test' })
+    const { kernel, stdout, stderr } = await kernelFor({ domains: { allowed: ['example.test'] } })
+    const grant = await kernel.exec('admission:grant-invitation', ['domains@example.test'])
+    assert.equal(grant.exitCode, 1)
+    assert.include(stderr()[0].message, 'Enable invitation in config/admission.ts')
+    assert.include(stderr()[0].message, 'admission:approve when approval is enabled')
+
+    const approve = await kernel.exec<typeof ApproveAdmission>('admission:approve', [
+      'domains@example.test',
+    ])
+    assert.equal(approve.exitCode, 1)
+    assert.equal(approve.failure, 'E_INVALID_ARGUMENTS_EXCEPTION')
+    assert.instanceOf(approve.error, E_ADMISSION_APPROVAL_DISABLED)
+    assert.lengthOf(stdout(), 0)
+    assert.lengthOf(stderr(), 2)
+    assert.include(
+      stderr()[1].message,
+      'E_INVALID_ARGUMENTS_EXCEPTION: Admission approval is disabled in config/admission.ts'
+    )
+  })
+
+  test('an unknown failure prints its error name and never its message', async ({ assert }) => {
+    const { admission } = await makeAdmission(kit)
+    const failure = Object.assign(new Error('connect postgres://admin:hunter2@db.internal'), {
+      name: 'ConnectionError',
+    })
+    Object.defineProperty(admission, 'operator', {
+      value: { approve: async () => Promise.reject(failure) },
+    })
+    kit.app.container.bindValue('admission', admission)
+    const { kernel, logs } = aceKernel(kit, [ApproveAdmission])
+    const command = await kernel.exec<typeof ApproveAdmission>('admission:approve', [
+      'person@example.test',
+    ])
+    assert.equal(command.exitCode, 1)
+    assert.equal(command.failure, 'E_ADMISSION_OPERATOR')
+    assert.lengthOf(logs(), 1)
+    assert.equal(logs()[0].stream, 'stderr')
+    assert.include(
+      logs()[0].message,
+      'E_ADMISSION_OPERATOR: Operator command failed (ConnectionError)'
+    )
+    assert.notInclude(logs()[0].message, 'hunter2')
   })
 
   test('completion leaves an unset exit code and diagnostic alone', async ({ assert }) => {
