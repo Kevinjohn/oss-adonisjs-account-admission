@@ -1,6 +1,9 @@
 import type { BaseCommand } from '@adonisjs/core/ace'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
-import { E_ACCOUNT_KIT } from '@kevinjohn/adonisjs-account-kit/errors'
+import {
+  E_ACCOUNT_KIT,
+  E_ACCOUNT_KIT_CAPABILITY_DISABLED,
+} from '@kevinjohn/adonisjs-account-kit/errors'
 import type { OperatorInviteResult } from '@kevinjohn/adonisjs-account-kit/types'
 import type { AccountAdmission } from './service.ts'
 import {
@@ -60,6 +63,7 @@ export function completeOperatorCommand(command: OperatorCommand): boolean {
   const error: unknown = command.error
   const code =
     error instanceof E_ADMISSION ||
+    error instanceof E_ACCOUNT_KIT_CAPABILITY_DISABLED ||
     error instanceof E_ACCOUNT_KIT ||
     error instanceof InvalidArgumentsException
       ? (error.code ?? 'E_ADMISSION_OPERATOR')
