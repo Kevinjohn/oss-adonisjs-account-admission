@@ -2,6 +2,6 @@
   "departures": {
     "file": "DECISIONS.md",
     "heading": "Departures",
-    "entries": [{ "entry": 1, "item": "PKG-7", "path": "package.json" }]
+    "entries": []
   }
 }

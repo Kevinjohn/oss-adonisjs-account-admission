@@ -1,6 +1,9 @@
 import { test } from '@japa/runner'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
-import { E_ACCOUNT_KIT_INVALID_TOKEN } from '@kevinjohn/adonisjs-account-kit/errors'
+import {
+  E_ACCOUNT_KIT_CAPABILITY_DISABLED,
+  E_ACCOUNT_KIT_INVALID_TOKEN,
+} from '@kevinjohn/adonisjs-account-kit/errors'
 import * as coreCommands from '../commands/main.ts'
 import ApproveAdmission from '../commands/approve.ts'
 import RevokeAdmission from '../commands/revoke.ts'
@@ -201,6 +204,31 @@ test.group('admission runtime commands', (group) => {
     assert.include(
       logs()[1].message,
       `E_ACCOUNT_KIT_INVALID_TOKEN: Operator command failed (${kitFailure.name})`
+    )
+  })
+
+  test('a capability-disabled failure from Account Kit reports its code and guidance', async ({
+    assert,
+  }) => {
+    const { admission } = await makeAdmission(kit)
+    Object.defineProperty(admission, 'operator', {
+      value: {
+        approve: async () =>
+          Promise.reject(new E_ACCOUNT_KIT_CAPABILITY_DISABLED('invitations is disabled')),
+      },
+    })
+    kit.app.container.bindValue('admission', admission)
+    const { kernel, logs } = aceKernel(kit, [ApproveAdmission])
+    const command = await kernel.exec<typeof ApproveAdmission>('admission:approve', [
+      'person@example.test',
+    ])
+    assert.equal(command.exitCode, 1)
+    assert.equal(command.failure, 'E_ACCOUNT_KIT_CAPABILITY_DISABLED')
+    assert.lengthOf(logs(), 1)
+    assert.equal(logs()[0].stream, 'stderr')
+    assert.include(
+      logs()[0].message,
+      'E_ACCOUNT_KIT_CAPABILITY_DISABLED: Check that the required capability is enabled'
     )
   })
 
