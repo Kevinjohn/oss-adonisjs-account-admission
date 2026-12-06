@@ -333,7 +333,11 @@ test.group('admission events', (group) => {
     const error = await admission
       .request({ userId: person.id, revision: null })
       .catch((caught: unknown) => caught)
-    assert.strictEqual(error, unexpected)
+    if (process.env.ACCOUNT_KIT_PREP_CANDIDATE === '1') {
+      assert.instanceOf(error, RuntimeException)
+      assert.isFalse(error instanceof E_ACCOUNT_KIT_POST_COMMIT)
+      assert.strictEqual((error as Error).cause, unexpected)
+    } else assert.strictEqual(error, unexpected)
     assert.lengthOf(events, 0)
     assert.lengthOf(await kit.db.from('account_admissions'), 0)
   })
@@ -353,6 +357,10 @@ test.group('admission events', (group) => {
       admissionConfig,
       (capture) =>
         new TransactionManager(kit.db).run(async (trx) => {
+          await trx
+            .from('users')
+            .where('id', person.id)
+            .update({ email: 'jennifer.rollback@example.test' })
           capture(trx, person.id)
           throw unexpected
         }),
@@ -363,7 +371,13 @@ test.group('admission events', (group) => {
       })
     ).catch((caught: unknown) => caught)
 
-    assert.strictEqual(error, unexpected)
+    if (process.env.ACCOUNT_KIT_PREP_CANDIDATE === '1') {
+      assert.instanceOf(error, RuntimeException)
+      assert.isFalse(error instanceof E_ACCOUNT_KIT_POST_COMMIT)
+      assert.strictEqual((error as Error).cause, unexpected)
+    } else assert.strictEqual(error, unexpected)
+    const row = await kit.db.from('users').where('id', person.id).first()
+    assert.equal(row?.email, person.email)
     assert.deepEqual(events, [])
   })
 })
