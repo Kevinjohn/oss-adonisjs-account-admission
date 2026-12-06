@@ -27,7 +27,7 @@ import {
 } from './store.ts'
 import type { AdmissionDependencies, AdmissionRecord } from './types.ts'
 
-// Copies Account Kit 0.16.0's invitation role length, which Kit does not export;
+// Copies Account Kit 0.17.0's invitation role length, which Kit does not export;
 // tests/admission_kit_limits.spec.ts compares them.
 function requireRole(role: unknown): void {
   if (typeof role !== 'string' || role.length < 1 || role.length > 64)
