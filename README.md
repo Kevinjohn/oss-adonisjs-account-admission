@@ -37,11 +37,11 @@ using Account Kit.
 
 ## Install
 
-Requires Node.js 24+, AdonisJS 7 (`@adonisjs/core ^7.0.0`), Lucid 22 and Account Kit `0.16.0`
+Requires Node.js 24+, AdonisJS 7 (`@adonisjs/core ^7.0.0`), Lucid 22 and Account Kit `0.17.0`
 ([0.9.0 release notes](https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/tag/v0.9.0)):
 
 ```sh
-pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.16.0/kevinjohn-adonisjs-account-kit-0.16.0.tgz
+pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.17.0/kevinjohn-adonisjs-account-kit-0.17.0.tgz
 pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.9.0/kevinjohn-adonisjs-account-admission-0.9.0.tgz
 node ace configure @kevinjohn/adonisjs-account-admission
 node ace migration:run
@@ -137,7 +137,7 @@ export default defineConfig({
 
 | Package                                                                                                | Role                                                                      |
 | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
-| [Account Kit](https://github.com/Kevinjohn/oss-adonisjs-account-kit)                                   | Core account lifecycle (required peer `0.16.0`)                           |
+| [Account Kit](https://github.com/Kevinjohn/oss-adonisjs-account-kit)                                   | Core account lifecycle (required peer `0.17.0`)                           |
 | **Account Admission**                                                                                  | Domain allowlists, invitation evidence and approval queues (this package) |
 | [Access Control](https://github.com/Kevinjohn/oss-adonisjs-access-control)                             | Team memberships, ranked roles and Bouncer abilities                      |
 | [Confirm Action with Password](https://github.com/Kevinjohn/oss-adonisjs-confirm-action-with-password) | Step-up password confirmation for sensitive operations                    |

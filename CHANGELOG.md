@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Require Account Kit `0.17.0` exactly. Upgrade the packages together.
+- An `E_ACCOUNT_KIT_POST_COMMIT` or `E_ACCOUNT_KIT_DELIVERY` thrown before commit inside an
+  Account Kit transaction, for example from `canAccess` or the `next` callback of
+  `withInvitationEvidence`, now reaches the caller as a `RuntimeException` with the original error
+  as `cause`. Account Kit 0.17.0 wraps it so a rolled-back operation is not reported as committed.
 - Rerunning configure keeps a `defineCommands({ exclude })` entry imported from
   `@kevinjohn/adonisjs-account-admission/define_commands`, including under an alias, and no
   longer adds the full command loader beside it.
