@@ -155,6 +155,11 @@ export default defineConfig({
 - **Project files**: [CHANGELOG.md](CHANGELOG.md), [CONTRIBUTING.md](CONTRIBUTING.md),
   [SECURITY.md](SECURITY.md).
 
+## Supported AdonisJS versions
+
+Use AdonisJS 7 (`@adonisjs/core ^7.0.0`), Node.js 24 or later, Lucid 22 and Account Kit `0.17.0`
+exactly.
+
 ## License
 
 [MIT](LICENSE.md)
