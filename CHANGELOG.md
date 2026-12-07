@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.10.2 - 2026-12-07
+
+- Require Account Kit `0.17.2` exactly and upgrade the packages together.
+- Align the optional Assembler peer range with the APIs used by configure (`^8.0.0`) and remove the
+  unused Vine peer dependency.
+- Development setup: use plain shell prefixes for test environment variables, copy stub templates
+  with tsdown, and remove `cross-env` and `copyfiles`. Standardize the tracked-file format check
+  and update the TypeScript execution, lint and build tool ranges.
+
 ## 0.10.1 - 2026-12-07
 
 - Development only: test scripts set their environment variables with a plain shell prefix, and the
