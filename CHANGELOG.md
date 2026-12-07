@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.10.1 - 2026-12-07
+
+- Development only: test scripts set their environment variables with a plain shell prefix, and the
+  `cross-env` dev dependency is removed. The published package is unchanged.
+
 ## 0.10.0 - 2026-12-06
 
 - Require Account Kit `0.17.0` exactly. Upgrade the packages together.
