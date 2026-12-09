@@ -29,6 +29,12 @@ jobs:
       - run: pnpm typecheck
       - name: SQLite tests and coverage
         run: pnpm --config.enable-pre-post-scripts=false test
+      - name: Upload coverage
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          files: coverage/lcov.info
+          disable_search: true
+          fail_ci_if_error: false
       - name: Built package exports
         env:
           TEST_BUILT_EXPORTS: '1'
