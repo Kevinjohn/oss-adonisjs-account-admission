@@ -1,0 +1,63 @@
+{
+  "$schema": "https://typedoc.org/schema.json",
+  "entryPoints": [
+    "index.ts",
+    "configure.ts",
+    "src/types.ts",
+    "src/errors.ts",
+    "providers/admission_provider.ts",
+    "services/main.ts",
+    "src/middleware.ts",
+    "src/testing/main.ts",
+    "src/define_commands.ts",
+    "commands/main.ts",
+    "src/types_commands.ts"
+  ],
+  "out": "docs/reference/api",
+  "plugin": ["typedoc-plugin-markdown"],
+  "entryFileName": "index",
+  "readme": "none",
+  "excludePrivate": true,
+  "excludeInternal": true,
+  "hidePageHeader": true,
+  "githubPages": false,
+  "gitRevision": "main",
+  "treatWarningsAsErrors": true,
+  "validation": {
+    "notExported": true,
+    "invalidLink": true,
+    "rewrittenLink": true,
+    "notDocumented": false,
+    "unusedMergeModuleWith": true
+  },
+  "intentionallyNotExported": [
+    "src/errors.ts:AdmissionException",
+    "src/errors.ts:AdmissionRequiredException",
+    "src/errors.ts:AdmissionConflictException",
+    "src/errors.ts:AdmissionInvalidTransitionException",
+    "src/errors.ts:AdmissionInvitationAlreadyRecordedException",
+    "src/errors.ts:AdmissionBootstrapApprovalChangedException",
+    "src/errors.ts:AdmissionForbiddenException",
+    "src/errors.ts:AdmissionUserNotFoundException",
+    "src/errors.ts:AdmissionUnknownActorException",
+    "src/errors.ts:AdmissionInvalidListQueryException",
+    "src/errors.ts:AdmissionInvitationDisabledException",
+    "src/errors.ts:AdmissionApprovalDisabledException",
+    "src/errors.ts:AdmissionInvalidSessionException",
+    "src/errors.ts:AdmissionUnverifiedEmailException",
+    "src/errors.ts:AdmissionPostCommitException",
+    "commands/approve.ts:default",
+    "commands/bootstrap.ts:default"
+  ],
+  "requiredToBeDocumented": [
+    "Enum",
+    "EnumMember",
+    "Variable",
+    "Function",
+    "Class",
+    "Interface",
+    "Method",
+    "Accessor",
+    "TypeAlias"
+  ]
+}

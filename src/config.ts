@@ -89,7 +89,8 @@ export async function resolveAdmissionConfig(
 /**
  * Define static or application-aware rules for admission. The provider resolves them at boot.
  *
- * @example Allow confirmed addresses on `example.com` in `config/admission.ts`.
+ * @remarks Use this configuration to allow confirmed addresses on selected domains.
+ * @example
  * ```ts
  * import { defineConfig } from '@kevinjohn/adonisjs-account-admission'
  *
