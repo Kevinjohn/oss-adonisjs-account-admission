@@ -56,6 +56,8 @@ jobs:
       - name: Release checks (tag, changelog, build, pack)
         id: check
         run: pnpm release
+      # Both peer profiles on purpose: the archive is verified against the latest peers users
+      # will install as well as the floors. SQLite only, as this job has no PostgreSQL service.
       - name: Test the release archive in a fresh consumer
         env:
           TARBALL: ${{ steps.check.outputs.tarball }}
