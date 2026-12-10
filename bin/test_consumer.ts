@@ -177,6 +177,7 @@ const exportsProbe = `
 // into it, migrates the selected database and drives one admission through the service.
 const databaseProbe = `
   import assert from 'node:assert/strict'
+  import { randomBytes } from 'node:crypto'
   import { pathToFileURL } from 'node:url'
   import { IgnitorFactory } from '@adonisjs/core/factories'
   import { defineConfig as defineLimiterConfig, stores } from '@adonisjs/limiter'
@@ -229,7 +230,7 @@ const databaseProbe = `
         limiter: defineLimiterConfig({ default: 'memory', stores: { memory: stores.memory({}) } }),
         account_kit: defineKitConfig({
           users: createSqlUsersAdapter({ table: 'users' }),
-          limiterSecret: 'consumer_probe_limiter_secret_32_bytes',
+          limiterSecret: randomBytes(32).toString('hex'),
           registration: { availability: 'open' },
           enabled: [],
           urls: {},
