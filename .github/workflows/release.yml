@@ -59,7 +59,7 @@ jobs:
       - name: Test the release archive in a fresh consumer
         env:
           TARBALL: ${{ steps.check.outputs.tarball }}
-        run: pnpm test:consumer --package="tmp/release/$TARBALL"
+        run: pnpm test:consumer --package="tmp/release/$TARBALL" --database=sqlite
       - uses: actions/upload-artifact@v7
         with:
           name: release
