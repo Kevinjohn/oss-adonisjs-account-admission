@@ -8,7 +8,7 @@
  */
 
 import { execFileSync } from 'node:child_process'
-import { readFile, realpath, stat } from 'node:fs/promises'
+import { lstat, readFile, realpath, stat } from 'node:fs/promises'
 import { dirname, extname, isAbsolute, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -209,22 +209,48 @@ function collectLinks(markdown: Markdown): { target: string; line: number }[] {
   return output
 }
 
+/** List Git source paths, omitting tracked files deleted in the worktree. */
+export async function listSourceFiles(
+  root: string,
+  selection: 'tracked' | 'markdown'
+): Promise<string[]> {
+  const paths = selection === 'markdown' ? ['*.md'] : []
+  const readPaths = (options: string[]) =>
+    execFileSync('git', ['ls-files', '-z', ...options, '--', ...paths], {
+      cwd: root,
+      encoding: 'utf8',
+    })
+      .split('\0')
+      .filter(Boolean)
+  const files = new Set(
+    readPaths(
+      selection === 'markdown' ? ['--cached', '--others', '--exclude-standard'] : ['--cached']
+    )
+  )
+
+  const canonicalRoot = await realpath(root)
+  for (const file of new Set(readPaths(['--deleted']))) {
+    // Skip only confirmed missing paths inside the checkout. The checker still reports escapes.
+    try {
+      const target = await resolvePhysicalTarget(canonicalRoot, resolve(root, file), file)
+      await lstat(target)
+    } catch (error) {
+      if (error instanceof OutsideCheckoutError) continue
+      if (!isMissing(error)) throw filesystemFailure('inspect source file', file, error)
+      files.delete(file)
+    }
+  }
+  return [...files].sort()
+}
+
 /** Check local links, GitHub-style ATX heading anchors, and marked source-region examples. */
 export async function checkDocumentation(root: string, files?: string[]): Promise<Diagnostic[]> {
-  const selected =
-    files ??
-    [
-      ...new Set(
-        execFileSync(
-          'git',
-          ['ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', '*.md'],
-          { cwd: root, encoding: 'utf8' }
-        )
-          .split('\0')
-          // Historical entries keep links to the documentation layout that existed when written.
-          .filter((file) => Boolean(file) && file !== 'CHANGELOG.md')
-      ),
-    ].sort()
+  let selected = files
+  if (!selected) {
+    const markdown = await listSourceFiles(root, 'markdown')
+    // Historical entries keep links to the documentation layout that existed when written.
+    selected = markdown.filter((file) => file !== 'CHANGELOG.md')
+  }
   const diagnostics: Diagnostic[] = []
   const cache = new Map<string, Promise<string>>()
   let canonicalRoot: string
