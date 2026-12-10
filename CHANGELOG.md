@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Add a VitePress documentation site, a generated TypeDoc API reference and source Markdown checks.
+- Development tooling: `test:consumer` now migrates and drives the packed package against the peer
+  floors and the latest peers, on SQLite and PostgreSQL 16.
 
 ## 0.10.3 - 2026-12-09
 
