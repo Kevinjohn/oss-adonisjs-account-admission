@@ -17,7 +17,7 @@ on:
       - 'providers/**'
       - 'stubs/**'
       - 'commands/**'
-      - 'bin/test_consumer.ts'
+      - 'bin/test_consumer*.ts'
       - '.github/workflows/compat.yml'
 
 permissions:
