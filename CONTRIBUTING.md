@@ -47,6 +47,23 @@ Run the repository scripts, not the bare tools. They carry the flags used by CI.
 | `pnpm test:consumer`      | Packs the package and checks it in an isolated consumer app |
 | `pnpm check:changed`      | Checks this branch's changes; `--static` skips the suite    |
 
+## Documentation
+
+After installing dependencies with `pnpm install --frozen-lockfile`, use these scripts from the
+repository root.
+
+| Script            | What it does                                                                                                          |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `pnpm docs:check` | Checks local links, heading anchors and marked source examples in authored Markdown. Runs in a fresh source checkout. |
+| `pnpm docs:api`   | Generates the public API Markdown from TypeScript with TypeDoc.                                                       |
+| `pnpm docs:dev`   | Generates the API Markdown and starts the VitePress development server.                                               |
+| `pnpm docs:build` | Generates the API Markdown and builds the VitePress site.                                                             |
+
+Generated API Markdown and site output are ignored by Git. `pnpm check:changed` selects
+`pnpm docs:check` and `pnpm docs:build` for changes to Markdown, docs tooling and configuration,
+or inputs to the generated API. Under `--static`, the source check still runs and the site build is
+reported as skipped.
+
 ## Pull requests
 
 - Keep changes focused on one problem.

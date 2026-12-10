@@ -13,7 +13,10 @@ import {
 } from './store.ts'
 import type { AdmissionInvitationEvidenceOptions } from './types.ts'
 
-type InvitationAccepted = (user: AccountUser, invitation: Invitation, trx: Trx) => Promise<void>
+/** @inline */
+interface InvitationAccepted {
+  (user: AccountUser, invitation: Invitation, trx: Trx): Promise<void>
+}
 
 /**
  * Returns an `onInvitationAccepted` callback that records invitation evidence through `trx`, then
@@ -139,7 +142,10 @@ async function claimBootstrap(
   return false
 }
 
-type AccountDeleting = (user: AccountUser, trx: Trx) => Promise<void>
+/** @inline */
+interface AccountDeleting {
+  (user: AccountUser, trx: Trx): Promise<void>
+}
 
 /**
  * Returns an `onAccountDeletingTransaction` callback that deletes the user's admission row and

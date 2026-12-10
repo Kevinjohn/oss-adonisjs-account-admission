@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a VitePress documentation site, a generated TypeDoc API reference and source Markdown checks.
+
 ## 0.10.3 - 2026-12-09
 
 - Require Account Kit `0.17.3` exactly. Upgrade the packages together.
