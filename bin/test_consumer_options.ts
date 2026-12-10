@@ -49,6 +49,13 @@ export function parseConsumerArgs(argv: string[]): ConsumerOptions {
   }
 }
 
+/** The exit code for a failed run: 130 or 143 when a signal stopped it, otherwise 1. */
+export function failureExitCode(signal: NodeJS.Signals | undefined): number {
+  if (signal === 'SIGINT') return 130
+  if (signal === 'SIGTERM') return 143
+  return 1
+}
+
 export interface PostgresSettings {
   host: string
   port: number

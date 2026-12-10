@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import {
   consumerUsage,
   effectiveFloor,
+  failureExitCode,
   parseConsumerArgs,
   postgresSettings,
   type ConsumerOptions,
@@ -32,7 +33,7 @@ let interruptedBy: NodeJS.Signals | undefined
 for (const signal of ['SIGINT', 'SIGTERM'] as const)
   process.on(signal, () => {
     interruptedBy ??= signal
-    process.exitCode = signal === 'SIGINT' ? 130 : 143
+    process.exitCode = failureExitCode(interruptedBy)
   })
 
 async function run(
@@ -491,6 +492,10 @@ try {
       console.log(`[consumer] PASS ${selected}/${engine} packed migrations and admission service`)
     }
   }
+} catch (error) {
+  // Report here rather than as an uncaught error, so an interrupted run keeps its signal's code.
+  console.error(error)
+  process.exitCode = failureExitCode(interruptedBy)
 } finally {
   await rm(workdir, { recursive: true, force: true })
 }

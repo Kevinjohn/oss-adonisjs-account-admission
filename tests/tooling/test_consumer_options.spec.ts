@@ -1,6 +1,7 @@
 import { test } from '@japa/runner'
 import {
   effectiveFloor,
+  failureExitCode,
   parseConsumerArgs,
   postgresSettings,
 } from '../../bin/test_consumer_options.ts'
@@ -103,4 +104,10 @@ test.group('test:consumer floor versions', () => {
     )
     assert.throws(() => effectiveFloor('>=3.0.0', []), /Only caret ranges/)
   })
+})
+
+test('test:consumer exits with the signal code when interrupted', ({ assert }) => {
+  assert.equal(failureExitCode('SIGINT'), 130)
+  assert.equal(failureExitCode('SIGTERM'), 143)
+  assert.equal(failureExitCode(undefined), 1)
 })
