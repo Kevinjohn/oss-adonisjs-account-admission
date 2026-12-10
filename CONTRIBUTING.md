@@ -51,7 +51,7 @@ Run the repository scripts, not the bare tools. They carry the flags used by CI.
 SQLite and PostgreSQL 16. Narrow it with `--profile=floor|latest|all` and
 `--database=sqlite|pg|all` (both default to `all`). PostgreSQL needs a running server: set
 `CONSUMER_PG_EXTERNAL=1` with `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` and `DB_DATABASE`.
-Each run uses its own schema and drops it afterwards.
+Each run uses its own schema and drops it afterwards. Without PostgreSQL, pass `--database=sqlite`.
 
 ## Documentation
 

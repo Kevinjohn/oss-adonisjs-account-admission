@@ -63,7 +63,9 @@ export interface PostgresSettings {
  */
 export function postgresSettings(env: NodeJS.ProcessEnv): PostgresSettings {
   if (env.CONSUMER_PG_EXTERNAL !== '1')
-    throw new Error('PostgreSQL consumer runs need CONSUMER_PG_EXTERNAL=1 and the DB_* settings')
+    throw new Error(
+      'PostgreSQL consumer runs need CONSUMER_PG_EXTERNAL=1 and the DB_* settings; without PostgreSQL, pass --database=sqlite'
+    )
   const missing = ['DB_HOST', 'DB_PORT', 'DB_USER', 'DB_DATABASE'].filter((name) => !env[name])
   if (env.DB_PASSWORD === undefined) missing.push('DB_PASSWORD')
   if (missing.length) throw new Error(`Set ${missing.join(', ')} for the PostgreSQL consumer run`)

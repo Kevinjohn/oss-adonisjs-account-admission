@@ -72,7 +72,7 @@ test.group('test:consumer PostgreSQL settings', () => {
     )
     assert.throws(
       () => postgresSettings({ ...postgres, CONSUMER_PG_EXTERNAL: undefined }),
-      /CONSUMER_PG_EXTERNAL=1/
+      /CONSUMER_PG_EXTERNAL=1 .*without PostgreSQL, pass --database=sqlite/
     )
     for (const port of ['', 'abc', '0', '65536', '5432x'])
       assert.throws(() => postgresSettings({ ...postgres, DB_PORT: port }), /DB_PORT/)
