@@ -44,8 +44,14 @@ Run the repository scripts, not the bare tools. They carry the flags used by CI.
 | `pnpm test`               | Runs `pnpm quick:test` with coverage thresholds             |
 | `pnpm build`              | Compiles to `build/`                                        |
 | `pnpm test:built-exports` | Checks the package's built exports                          |
-| `pnpm test:consumer`      | Packs the package and checks it in an isolated consumer app |
+| `pnpm test:consumer`      | Packs the package and migrates it in isolated consumer apps |
 | `pnpm check:changed`      | Checks this branch's changes; `--static` skips the suite    |
+
+`pnpm test:consumer` installs the packed package against the peer floors and the latest peers, on
+SQLite and PostgreSQL 16. Narrow it with `--profile=floor|latest|all` and
+`--database=sqlite|pg|all` (both default to `all`). PostgreSQL needs a running server: set
+`CONSUMER_PG_EXTERNAL=1` with `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` and `DB_DATABASE`.
+Each run uses its own schema and drops it afterwards. Without PostgreSQL, pass `--database=sqlite`.
 
 ## Documentation
 
