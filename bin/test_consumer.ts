@@ -5,49 +5,66 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import {
+  consumerUsage,
+  effectiveFloor,
+  parseConsumerArgs,
+  postgresSettings,
+  type ConsumerOptions,
+  type PostgresSettings,
+} from './test_consumer_options.ts'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
-const args = new Map(
-  process.argv
-    .slice(2)
-    .filter((arg) => arg.startsWith('--'))
-    .map((arg) => {
-      const [key, ...values] = arg.replace(/^--/, '').split('=')
-      return [key, values.join('=')]
-    })
-)
-const usage = 'Use --profile=floor|latest|all --database=sqlite|pg|all'
-const profile = args.get('profile') ?? 'all'
-const database = args.get('database') ?? 'all'
-if (!['all', 'floor', 'latest'].includes(profile) || !['all', 'sqlite', 'pg'].includes(database)) {
-  console.error(usage)
-  process.exit(2)
-}
-const profiles = profile === 'all' ? ['floor', 'latest'] : [profile]
-const databases = database === 'all' ? ['sqlite', 'pg'] : [database]
-// This repository has no managed PostgreSQL cluster; point the run at one with the DB_* variables.
-if (databases.includes('pg') && process.env.CONSUMER_PG_EXTERNAL !== '1') {
-  console.error(
-    'PostgreSQL consumer runs need CONSUMER_PG_EXTERNAL=1 and DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_DATABASE'
-  )
+let options: ConsumerOptions
+let pgSettings: PostgresSettings | undefined
+try {
+  options = parseConsumerArgs(process.argv.slice(2))
+  // This repository has no managed PostgreSQL cluster; point the run at one with DB_*.
+  if (options.databases.includes('pg')) pgSettings = postgresSettings(process.env)
+} catch (error) {
+  console.error(`${(error as Error).message}\n${consumerUsage}`)
   process.exit(2)
 }
 
-const run = (command: string, commandArgs: string[], cwd: string, env = process.env): string =>
-  execFileSync(command, commandArgs, {
-    cwd,
-    env,
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
+// The child gets the signal too when it comes from the terminal. Either way, stop at the next
+// step and let the cleanup below run instead of exiting with a schema and temp app left behind.
+let interruptedBy: NodeJS.Signals | undefined
+for (const signal of ['SIGINT', 'SIGTERM'] as const)
+  process.on(signal, () => {
+    interruptedBy ??= signal
+    process.exitCode = signal === 'SIGINT' ? 130 : 143
   })
 
-const packageManifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8')) as {
+async function run(
+  command: string,
+  commandArgs: string[],
+  cwd: string,
+  env = process.env
+): Promise<string> {
+  let output = ''
+  try {
+    output = execFileSync(command, commandArgs, {
+      cwd,
+      env,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+  } finally {
+    // A signal that arrived during the synchronous call is delivered once the loop turns.
+    await new Promise((resolveTurn) => setImmediate(resolveTurn))
+  }
+  if (interruptedBy) throw new Error(`Interrupted by ${interruptedBy}`)
+  return output
+}
+
+const checkoutManifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8')) as {
   devDependencies: Record<string, string>
-  peerDependencies: Record<string, string>
   packageManager?: string
 }
 
-// Account Kit is an exact pre-1.0 pin consumed from its release tarball: one version for both profiles.
+// Account Kit is an exact pre-1.0 pin consumed from its release tarball: one version for both
+// profiles. Assembler and TypeScript are optional peers used only by configure, which
+// tests/configure.spec.ts covers; the runtime probes below do not load them.
 const rangedPeers = [
   '@adonisjs/core',
   '@adonisjs/limiter',
@@ -56,41 +73,60 @@ const rangedPeers = [
   'luxon',
 ]
 
-/** The peer versions a profile installs: each declared floor, or the newest in each range. */
-function peerVersions(selected: string): Record<string, string> {
-  return Object.fromEntries(
-    rangedPeers.map((name) => {
-      const range = packageManifest.peerDependencies[name]
-      const floor = /^\^(\d+\.\d+\.\d+)$/.exec(range)?.[1]
-      if (!floor) throw new Error(`Expected a caret peer range for ${name}, found ${range}`)
-      return [name, selected === 'floor' ? floor : range]
+/**
+ * The peer versions a profile installs: the newest in each declared range, or the lowest that
+ * meets both the declared range and what the other floor peers require of it.
+ */
+async function peerVersions(
+  selected: string,
+  ranges: Record<string, string>
+): Promise<Record<string, string>> {
+  if (selected === 'latest')
+    return Object.fromEntries(rangedPeers.map((name) => [name, ranges[name]]))
+  const declared = Object.fromEntries(
+    rangedPeers.map((name) => [name, effectiveFloor(ranges[name], []).version])
+  )
+  const requirements = await Promise.all(
+    rangedPeers.map(async (name) => {
+      const viewArgs = ['view', `${name}@${declared[name]}`, 'peerDependencies', '--json']
+      if (options.offline) viewArgs.push('--offline')
+      const listed = await run('pnpm', viewArgs, root)
+      return [name, listed.trim() ? (JSON.parse(listed) as Record<string, string>) : {}] as const
     })
   )
+  const versions: Record<string, string> = {}
+  for (const name of rangedPeers) {
+    const floor = effectiveFloor(
+      ranges[name],
+      requirements.flatMap(([from, peers]) =>
+        peers[name] ? [{ from: `${from}@${declared[from]}`, range: peers[name] }] : []
+      )
+    )
+    versions[name] = floor.version
+    if (floor.raisedBy.length)
+      console.log(
+        `[consumer] floor: ${name} ${floor.version}, above the declared ${ranges[name]}, for ${floor.raisedBy.join(', ')}`
+      )
+  }
+  return versions
 }
-
-const pgConnection = () => ({
-  host: process.env.DB_HOST,
-  port: Number(process.env.DB_PORT),
-  user: process.env.DB_USER,
-  password: process.env.DB_PASSWORD,
-  database: process.env.DB_DATABASE,
-})
 
 // pg ships no types; declare the part used here, as tests/helpers/test_connection.ts does.
 const { Client } = createRequire(import.meta.url)('pg') as {
-  Client: new (options: ReturnType<typeof pgConnection>) => {
+  Client: new (options: PostgresSettings & { connectionTimeoutMillis: number }) => {
     connect(): Promise<void>
-    query(sql: string): Promise<unknown>
+    query(sql: string): Promise<{ rows: Array<Record<string, string>> }>
     end(): Promise<void>
   }
 }
 
 /** Run one statement on the external PostgreSQL server, outside the consumer. */
-async function postgres(sql: string): Promise<void> {
-  const client = new Client(pgConnection())
+async function postgres(sql: string): Promise<Array<Record<string, string>>> {
+  const client = new Client({ ...pgSettings!, connectionTimeoutMillis: 10_000 })
   await client.connect()
   try {
-    await client.query(sql)
+    const result = await client.query(sql)
+    return result.rows
   } finally {
     await client.end()
   }
@@ -285,7 +321,8 @@ const databaseProbe = `
       const stub = await stubs.build('make/migration/' + name + '.stub', { source })
       await stub.generate({ migration: migration(start + index + '_' + name + '.ts') })
     }
-    const runner = new MigrationRunner(db, app, { direction: 'up' })
+    // Lucid's PostgreSQL lock is database-wide; this run owns its schema, so parallel runs need none.
+    const runner = new MigrationRunner(db, app, { direction: 'up', disableLocks: true })
     await runner.run()
     if (runner.error) throw runner.error
     const migrated = Object.values(runner.migratedFiles)
@@ -309,10 +346,10 @@ const databaseProbe = `
     assert.equal(approved.approval.status, 'approved')
     assert.equal(approved.approval.actorId, actorId)
     assert.equal(await admission.isAdmitted(userId), true)
-    const page = await admission.list({ ...actor, status: 'approved' })
-    assert.deepEqual(page.items.map((item) => item.userId).sort(), [actorId, userId].sort())
     await admission.revoke({ ...actor, userId })
     assert.equal(await admission.isAdmitted(userId), false)
+    const page = await admission.list({ ...actor, status: 'approved' })
+    assert.deepEqual(page.items.map((item) => item.userId), [actorId])
     assert.equal((await admission.record(userId)).approval.status, 'revoked')
     const stored = await db.from('account_admissions').where('user_id', userId).first()
     assert.equal(stored.approval_status, 'revoked')
@@ -325,24 +362,34 @@ const workdir = await mkdtemp(join(tmpdir(), 'account_admission_consumer_'))
 
 try {
   let tarballPath: string
-  const explicitTarball = args.get('package') ?? args.get('candidate-tarball')
-  if (explicitTarball) {
-    tarballPath = resolve(root, explicitTarball)
+  if (options.packagePath) {
+    tarballPath = resolve(root, options.packagePath)
   } else {
-    run('pnpm', ['build'], root)
+    await run('pnpm', ['build'], root)
     const packDir = join(workdir, 'pack')
-    run('pnpm', ['pack', '--pack-destination', packDir], root)
+    await run('pnpm', ['pack', '--pack-destination', packDir], root)
     const dirEntries = await readdir(packDir)
     const entries = dirEntries.filter((entry) => entry.endsWith('.tgz'))
     if (entries.length !== 1) throw new Error(`Expected one tarball in ${packDir}`)
     tarballPath = join(packDir, entries[0])
   }
+  // Profiles follow the archive under test, which may not be this checkout.
+  const packedManifest = JSON.parse(
+    await run('tar', ['-xOf', tarballPath, 'package/package.json'], root)
+  ) as { peerDependencies: Record<string, string> }
+  const ranges = packedManifest.peerDependencies
+  const accountKit = checkoutManifest.devDependencies['@kevinjohn/adonisjs-account-kit']
+  if (!accountKit.endsWith(`-${ranges['@kevinjohn/adonisjs-account-kit']}.tgz`))
+    throw new Error(
+      `The archive requires Account Kit ${ranges['@kevinjohn/adonisjs-account-kit']}; this checkout installs ${accountKit}`
+    )
 
-  for (const selected of profiles) {
+  for (const selected of options.profiles) {
     const appDir = join(workdir, selected)
     await mkdir(appDir, { recursive: true })
     await cp(tarballPath, join(appDir, 'package.tgz'))
-    const versions = peerVersions(selected)
+    const versions = await peerVersions(selected, ranges)
+    const sqlite = options.databases.includes('sqlite')
     await writeFile(
       join(appDir, 'package.json'),
       JSON.stringify(
@@ -350,34 +397,35 @@ try {
           name: 'account-admission-consumer-probe',
           private: true,
           type: 'module',
-          ...(packageManifest.packageManager
-            ? { packageManager: packageManifest.packageManager }
+          ...(checkoutManifest.packageManager
+            ? { packageManager: checkoutManifest.packageManager }
             : {}),
           dependencies: {
             '@kevinjohn/adonisjs-account-admission': 'file:./package.tgz',
-            '@kevinjohn/adonisjs-account-kit':
-              packageManifest.devDependencies['@kevinjohn/adonisjs-account-kit'],
+            '@kevinjohn/adonisjs-account-kit': accountKit,
             ...versions,
-            'better-sqlite3': packageManifest.devDependencies['better-sqlite3'],
-            'pg': packageManifest.devDependencies['pg'],
+            // Only the selected engines' drivers, so no run leans on a driver it did not ask for.
+            ...(sqlite
+              ? { 'better-sqlite3': checkoutManifest.devDependencies['better-sqlite3'] }
+              : {}),
+            ...(pgSettings ? { pg: checkoutManifest.devDependencies['pg'] } : {}),
           },
         },
         null,
         2
       ) + '\n'
     )
-    // Pin transitive copies to the profile too, so the floor run cannot pick up a newer peer.
     await writeFile(
       join(appDir, 'pnpm-workspace.yaml'),
-      JSON.stringify({ overrides: versions, allowBuilds: { 'better-sqlite3': true } }, null, 2) +
-        '\n'
+      JSON.stringify({ allowBuilds: sqlite ? { 'better-sqlite3': true } : {} }, null, 2) + '\n'
     )
 
-    // Cached registry metadata could hide a newer release from the latest profile.
-    const installArgs = ['install', '--no-frozen-lockfile']
+    // No overrides: an unmet peer between the selected versions fails the install, as it would
+    // warn a consumer. Floor versions are exact, so cached metadata is enough for them.
+    const installArgs = ['install', '--no-frozen-lockfile', '--strict-peer-dependencies']
     if (selected === 'floor') installArgs.push('--prefer-offline')
-    if (args.has('offline')) installArgs.push('--offline')
-    const installOutput = run('pnpm', installArgs, appDir)
+    if (options.offline) installArgs.push('--offline')
+    const installOutput = await run('pnpm', installArgs, appDir)
     if (/unmet peer|issues with peer dependencies|ERR_PNPM_PEER_DEP/i.test(installOutput)) {
       throw new Error(`Consumer installation reported peer dependency issues:\n${installOutput}`)
     }
@@ -392,14 +440,23 @@ try {
     }
     console.log(`[consumer] ${selected} peers: ${resolved.join(', ')}`)
 
-    run('node', ['--input-type=module', '--eval', exportsProbe], appDir)
+    await run('node', ['--input-type=module', '--eval', exportsProbe], appDir)
     console.log(`[consumer] PASS ${selected} packed exports`)
 
-    for (const engine of databases) {
+    for (const engine of options.databases) {
       const schema = `consumer_${selected}_${randomUUID().replaceAll('-', '')}`
       const env =
         engine === 'pg'
-          ? { ...process.env, DB_CLIENT: 'pg', DB_SCHEMA: schema }
+          ? {
+              ...process.env,
+              DB_CLIENT: 'pg',
+              DB_SCHEMA: schema,
+              DB_HOST: pgSettings!.host,
+              DB_PORT: String(pgSettings!.port),
+              DB_USER: pgSettings!.user,
+              DB_PASSWORD: pgSettings!.password,
+              DB_DATABASE: pgSettings!.database,
+            }
           : {
               ...process.env,
               DB_CLIENT: 'better-sqlite3',
@@ -407,10 +464,16 @@ try {
             }
       await rm(join(appDir, 'database'), { recursive: true, force: true })
       await mkdir(join(appDir, 'tmp'), { recursive: true })
-      if (engine === 'pg') await postgres(`create schema "${schema}"`)
       let failure: unknown
       try {
-        run('node', ['--input-type=module', '--eval', databaseProbe], appDir, env)
+        if (engine === 'pg') {
+          const [{ server_version_num: version }] = await postgres('show server_version_num')
+          if (Math.floor(Number(version) / 10_000) !== 16)
+            throw new Error(`The consumer check needs PostgreSQL 16, found ${version}`)
+          // Created inside the try, so a lost reply after the server committed is dropped too.
+          await postgres(`create schema "${schema}"`)
+        }
+        await run('node', ['--input-type=module', '--eval', databaseProbe], appDir, env)
       } catch (error) {
         failure = error
       }
