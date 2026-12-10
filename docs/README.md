@@ -18,6 +18,6 @@ errors and the package's generated public TypeScript API.
 
 - [API, errors and testing](reference/admission.md): service behavior, failure handling and test
   fakes.
-- [Generated public API](reference/api/): exported configuration, service, middleware, errors,
-  hooks, commands, provider and type contracts.
+- [Public API overview](reference/api.md): package entry points, TypeScript sources and local API
+  generation.
 - [Project decisions](../DECISIONS.md): recorded departures; this repository currently has none.
