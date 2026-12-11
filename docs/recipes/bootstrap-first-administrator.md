@@ -6,10 +6,11 @@ the application approval routes.
 
 ## Prepare the application
 
-Enable approval in `config/admission.ts`, enable Account Kit invitations, and compose
-`withInvitationEvidence()` into Account Kit's `onInvitationAccepted` callback. Keep at least one
-admission requirement configured. The generated configure hook includes no approval policy, so
-provide the application's `approval.authorize` callbacks before using the approval features.
+Keep approval enabled in `config/admission.ts`, enable Account Kit invitations, and compose
+`withInvitationEvidence()` into Account Kit's `onInvitationAccepted` callback. The generated config
+denies requests to list or decide approvals. Provide the application's `approval.authorize`
+callbacks before exposing the approval routes. The trusted-shell command can run with the default
+callbacks because it uses the operator service.
 
 See [getting started](../guide/getting-started.md) for installation and migration, and
 [rules and routes](../guide/rules-and-routes.md#record-evidence-and-clean-up-on-deletion) for the
