@@ -2,9 +2,12 @@
 
 ## Unreleased
 
+## 0.10.4 - 2026-12-11
+
+- Require Account Kit `0.17.4` exactly. Upgrade the packages together.
 - Add a VitePress documentation site, a generated TypeDoc API reference and source Markdown checks.
-- Publish the documentation on GitHub Pages and document the first administrator bootstrap.
-- Development tooling: `test:consumer` now migrates and drives the packed package against the peer
+  Publish the site on GitHub Pages and document bootstrapping the first administrator.
+- Development tooling: `test:consumer` migrates and drives the packed package against the peer
   floors and the latest peers, on SQLite and PostgreSQL 16.
 
 ## 0.10.3 - 2026-12-09

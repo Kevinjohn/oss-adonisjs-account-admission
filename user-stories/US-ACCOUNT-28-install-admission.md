@@ -3,7 +3,7 @@
 As an application operator, I want to configure the package in my AdonisJS app so that I can enable admission rules.
 
 **Status:** Operator
-**Access:** Shell access in a Node 24, AdonisJS 7 app with Lucid, Account Kit 0.17.3 and Assembler.
+**Access:** Shell access in a Node 24, AdonisJS 7 app with Lucid, Account Kit 0.17.4 and Assembler.
 **Entry:** Run `node ace configure @kevinjohn/adonisjs-account-admission`, then `node ace migration:run`.
 **Documentation:** [Get started with Account Admission](../docs/guide/getting-started.md)
 **Source:** [`configure.ts`](../configure.ts), [`src/migration_setup.ts`](../src/migration_setup.ts), [`stubs/config/admission.stub`](../stubs/config/admission.stub), [`package.json`](../package.json)
