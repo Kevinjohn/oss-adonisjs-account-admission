@@ -33,12 +33,12 @@ flowchart TD
 ```mermaid
 flowchart TD
   A["AccountAdmission.revoke"] --> B["decideAdmission captures inputs and requires approval"]
-  B -->|Approval disabled| N["Throw InvalidArgumentsException"]
+  B -->|Approval disabled| N["Throw E_ADMISSION_APPROVAL_DISABLED"]
   B --> C["Lock the supplied IDs in string order"]
   C --> D["verifyActorCredential checks live credentials or accepts trusted mode in the transaction"]
   D -->|Invalid mode, missing verifier or mismatched ID| X["Throw E_ADMISSION_FORBIDDEN"]
   D -->|Kit refuses the captured credential| K["Propagate E_ACCOUNT_KIT_INVALID_SESSION"]
-  D --> E["Load actor and check admission and direct self-decision"]
+  D --> E["requireDecidingActor loads the actor, checks direct self-decision, then checks admission"]
   E -->|Unknown actor| U["Throw E_ADMISSION_UNKNOWN_ACTOR"]
   E -->|Not admitted or self-decision| X
   E --> F["Call authorize.decide with actor, requested userId and trx context"]
@@ -48,7 +48,7 @@ flowchart TD
   G -->|Same account| X
   G --> H["applyTransition checks current state and writes revoked"]
   H -->|Invalid transition| Y["Throw E_ADMISSION_INVALID_TRANSITION"]
-  H --> I["Commit and offer admission.revoked to onEvent"]
+  H --> I["withAdmissionNotification offers admission.revoked to onEvent after commit"]
   I --> J["Return the updated record"]
   I -->|Observer or committed cleanup fails| Z["Throw E_ADMISSION_POST_COMMIT"]
 ```
