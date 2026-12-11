@@ -20,7 +20,7 @@ app?". Keeping admission separate from login lets users sign up, verify their em
 waiting/status page while your product routes remain closed until every configured rule passes.
 
 [Documentation site](https://kevinjohn.github.io/oss-adonisjs-account-admission/) ·
-[Documentation on GitHub](docs/README.md)
+[Documentation on GitHub](https://github.com/Kevinjohn/oss-adonisjs-account-admission/blob/main/docs/README.md)
 
 ## Why use it
 
