@@ -28,7 +28,7 @@ Shell command stories describe the default Ace registration and the correspondin
 
 ## Current credentials
 
-Admission 0.10.3 uses the exact [Account Kit 0.17.3 peer](../package.json).
+Admission 0.10.4 uses the exact [Account Kit 0.17.4 peer](../package.json).
 
 Pass the `CurrentAccountInput` supplied by the application's trusted Account Kit guard. Each strategy requires the authenticated `userId`. Session guards also require `revision`, including an explicit `null` before the first credential change, and `sessionHandle` when the session registry is enabled. Kit also validates a supplied session handle when the registry is disabled. Access-token guards require `tokenId` for a token owned by that account. Account Kit verifies the strategy-specific credential and its own account access policy in the transaction. It locks the account before the credential row where one exists and can refresh tracked session activity in the same transaction. An untracked session has no credential row to lock. See [Account Kit 0.17.3 authentication](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/v0.17.3/src/authentication.ts) and [input types](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/v0.17.3/src/types_authentication.ts).
 

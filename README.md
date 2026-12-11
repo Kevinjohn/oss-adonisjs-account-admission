@@ -5,7 +5,7 @@
 [![Node.js 24+](https://img.shields.io/badge/node-%3E%3D24-339933)](package.json)
 [![AdonisJS 7](https://img.shields.io/badge/AdonisJS-7-5a45ff)](https://adonisjs.com)
 
-> Pre-release (`0.10.3`). Installed from GitHub releases; not published to npm.
+> Pre-release (`0.10.4`). Installed from GitHub releases; not published to npm.
 
 Access gating for AdonisJS 7 applications built on
 [Account Kit](https://github.com/Kevinjohn/oss-adonisjs-account-kit). Gate signed-in accounts before
@@ -41,12 +41,12 @@ using Account Kit.
 
 ## Install
 
-Requires Node.js 24+, AdonisJS 7 (`@adonisjs/core ^7.0.0`), Lucid 22 and Account Kit `0.17.3`
-([0.10.3 release notes](https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/tag/v0.10.3)):
+Requires Node.js 24+, AdonisJS 7 (`@adonisjs/core ^7.0.0`), Lucid 22 and Account Kit `0.17.4`
+([0.10.4 release notes](https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/tag/v0.10.4)):
 
 ```sh
-pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.17.3/kevinjohn-adonisjs-account-kit-0.17.3.tgz
-pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.10.3/kevinjohn-adonisjs-account-admission-0.10.3.tgz
+pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.17.4/kevinjohn-adonisjs-account-kit-0.17.4.tgz
+pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.10.4/kevinjohn-adonisjs-account-admission-0.10.4.tgz
 node ace configure @kevinjohn/adonisjs-account-admission
 node ace migration:run
 ```
@@ -141,7 +141,7 @@ export default defineConfig({
 
 | Package                                                                                                | Role                                                                      |
 | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
-| [Account Kit](https://github.com/Kevinjohn/oss-adonisjs-account-kit)                                   | Core account lifecycle (required peer `0.17.3`)                           |
+| [Account Kit](https://github.com/Kevinjohn/oss-adonisjs-account-kit)                                   | Core account lifecycle (required peer `0.17.4`)                           |
 | **Account Admission**                                                                                  | Domain allowlists, invitation evidence and approval queues (this package) |
 | [Access Control](https://github.com/Kevinjohn/oss-adonisjs-access-control)                             | Team memberships, ranked roles and Bouncer abilities                      |
 | [Confirm Action with Password](https://github.com/Kevinjohn/oss-adonisjs-confirm-action-with-password) | Step-up password confirmation for sensitive operations                    |
@@ -161,7 +161,7 @@ export default defineConfig({
 
 ## Supported AdonisJS versions
 
-Use AdonisJS 7 (`@adonisjs/core ^7.0.0`), Node.js 24 or later, Lucid 22 and Account Kit `0.17.3`
+Use AdonisJS 7 (`@adonisjs/core ^7.0.0`), Node.js 24 or later, Lucid 22 and Account Kit `0.17.4`
 exactly.
 
 ## License
