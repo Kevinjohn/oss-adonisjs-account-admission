@@ -14,6 +14,8 @@ See [guard inputs and credential checks](REFERENCE.md#current-credentials).
 
 - Returns `{ account, decision }` under the current-account transaction. The decision includes only required rules and reports admission only when all pass. This read allows an inactive or unadmitted account to see its status when Account Kit accepts the credential.
 
+**Coverage:** [Credential and route tests](../tests/admission_gate.spec.ts)
+
 ## User flow
 
 ```mermaid
@@ -29,10 +31,10 @@ flowchart TD
 flowchart TD
   A["AccountAdmission.current"] --> B["kit.authentication.withCurrent"]
   B --> C["Load user in supplied trx"]
-  C -->|User missing| V["Throw E_ADMISSION_INVALID_SESSION"]
+  C -->|User missing| V["Throw E_ADMISSION_INVALID_SESSION with Kit code"]
   C --> D["decide reads admission state and calls evaluateAdmission"]
-  D --> E["Return account and decision"]
-  B -->|Credential fails| X["Propagate refusal"]
+  D --> E["Return account and decision after Kit completes the transaction"]
+  B -->|Credential or transaction fails| X["Propagate refusal or transaction failure"]
 ```
 
 **Code references:** [`src/service.ts`](../src/service.ts), [`src/domain.ts`](../src/domain.ts), [`src/store.ts`](../src/store.ts)

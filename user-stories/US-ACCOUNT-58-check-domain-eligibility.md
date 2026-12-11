@@ -7,6 +7,7 @@ As an application integrator, I want to check a proposed address against the dom
 **Entry:** Call `admission.eligibleDomain(email)`.
 **Documentation:** [Account Admission guide](../docs/guide/rules-and-routes.md#gate-product-routes)
 **Source:** [`src/service.ts`](../src/service.ts), [`src/domain.ts`](../src/domain.ts)
+**Coverage:** [Domain eligibility tests](../tests/admission_decision.spec.ts)
 
 ## Acceptance criteria
 

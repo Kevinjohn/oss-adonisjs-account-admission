@@ -14,7 +14,7 @@ As an application integrator, I want to choose which Admission commands Ace regi
 - `exclude` is an optional array of exact command names. Omitting it, or passing an empty array, retains all four. Choose any combination of `admission:approve`, `admission:bootstrap`, `admission:grant-invitation` and `admission:revoke`. Excluding bootstrap also removes its `--cancel` action.
 - Unknown or duplicate names raise `InvalidArgumentsException` when defining the loader. Correct the array before loading the app.
 - A filtered loader omits the excluded entries from Ace metadata and returns `null` on lookup. Keep other packages' command entries. To make the exclusions effective, replace the full Admission loader entry and check that no other loader registers those commands. Trusted server code can still call the operator service.
-- Rerunning [package configure](US-ACCOUNT-28-install-admission.md) keeps a `defineCommands` entry imported by name, aliased or not, and adds no full loader beside it.
+- Rerunning [package configure](US-ACCOUNT-28-install-admission.md) keeps a `defineCommands` entry using a named, aliased or namespace import, and adds no full loader beside it.
 
 ## User flow
 

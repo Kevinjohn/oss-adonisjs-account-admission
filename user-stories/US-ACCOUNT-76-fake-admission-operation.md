@@ -11,9 +11,11 @@ As an application developer, I want to replace a selected Admission service memb
 ## Acceptance criteria
 
 - Supply the application and the partial service members to substitute. Overrides apply when the service member is read inside the scope, including through the default service import, the `AccountAdmission` binding and its `admission` alias.
-- Choose the member your caller invokes. The admission middleware calls `require`. An unoverridden method is bound to the proxy, so internal calls through `this` can use overridden members.
-- A missing provider or a second concurrent fake for the same app raises a runtime exception. A member supplied only through a prototype or as a non-enumerable property raises `InvalidArgumentsException`. Keep tests that share an app sequential during a fake's lifetime.
+- Choose the member your caller invokes. The admission middleware calls `require`. An unoverridden method is bound to the proxy, so internal calls through `this` can use overrides. To select a member and see which operations use it, check the [service fake reference](../docs/reference/admission.md#replace-a-service-member-during-a-test).
+- A missing provider or a second concurrent fake for the same app raises a runtime exception. Declare an override as an own enumerable property. A replacement hidden on another prototype or as a non-enumerable property raises `InvalidArgumentsException`; members inherited from the real service fall through. `undefined` also falls through. A getter is read when installing the snapshot. Keep tests that share an app sequential during a fake's lifetime.
 - A `using` binding restores the original service on scope exit, including failure. Call `restore()` to restore earlier. Subsequent disposal of that handle has no effect.
+
+**Coverage:** [Scoped overrides and delegation](../tests/admission_fakes.spec.ts)
 
 ## User flow
 
@@ -34,7 +36,8 @@ flowchart TD
   A["fakeAdmission checks for the AdmissionFakes binding"] -->|Missing| X["Throw RuntimeException"]
   A -->|Present| B["Resolve AdmissionFakes and call install"]
   B -->|An active fake exists| X
-  B -->|Available| C["Copy supplied overrides and return AdmissionFakeScope"]
+  B -->|Hidden replacement service member| Y["Throw InvalidArgumentsException"]
+  B -->|Available and valid| C["Snapshot own enumerable overrides and return AdmissionFakeScope"]
   C --> D["Caller reads a member through the proxy from AdmissionFakes.wrap"]
   D -->|Defined override for own member| E["Return replacement"]
   D -->|Other member| F["Return original value or bind method to proxy"]

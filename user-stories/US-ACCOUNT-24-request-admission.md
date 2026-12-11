@@ -16,6 +16,8 @@ See [guard inputs and credential checks](REFERENCE.md#current-credentials).
 
 See [shared inputs, transitions and error boundaries](REFERENCE.md#approval-transitions-and-observers).
 
+**Coverage:** [Admission request tests](../tests/admission_request.spec.ts), [notifications](../tests/admission_notifications.spec.ts)
+
 ## User flow
 
 ```mermaid
@@ -32,11 +34,14 @@ flowchart TD
 flowchart TD
   A["AccountAdmission.request"] --> B["requireApproval and kit.authentication.withCurrent"]
   B --> C["Check active account and load user"]
-  C --> D["Stamp requested_at only on first undecided request; otherwise leave row unchanged"]
-  D --> E["Commit; withAdmissionNotification calls the observer only on the first undecided request when configured"]
-  B -->|Approval disabled or credential refused| X["Propagate the refusal before writing"]
-  C -->|Inactive| Y["Throw E_ADMISSION_UNVERIFIED_EMAIL"]
-  C -->|User missing| V["Throw E_ADMISSION_INVALID_SESSION"]
+  C --> D["readAdmissionRow and readAdmissionEvidence determine if a first undecided request is needed"]
+  D -->|First undecided request| V1["upsertAdmissionRow saves requested_at"]
+  D -->|Repeat or decision exists| V2["Keep the existing record"]
+  V1 --> E["withAdmissionNotification captures the record, then offers admission.requested after commit"]
+  V2 --> E2["Commit and return the existing record without an event"]
+  B -->|Approval disabled or credential refused| X["Propagate E_ADMISSION_APPROVAL_DISABLED or Kit refusal"]
+  C -->|Inactive| Y["Throw E_ADMISSION_UNVERIFIED_EMAIL with Kit code"]
+  C -->|User missing| V["Throw E_ADMISSION_INVALID_SESSION with Kit code"]
   E -->|Success| R["Return the admission record"]
   E -->|Observer or committed cleanup fails| Z["Surface E_ADMISSION_POST_COMMIT; saved request remains"]
 ```
