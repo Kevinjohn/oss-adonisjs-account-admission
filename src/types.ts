@@ -144,8 +144,11 @@ export type AdmissionPostCommitCause =
 
 /** Authenticates the request and returns the credential input checked by Account Kit. */
 export interface AdmissionGuard {
+  /** The Account Kit guard that produced the request credential. */
   name: string
+  /** Strategy used to resolve the account credential. */
   strategy: 'session' | 'access_tokens'
+  /** Return the current request's Account Kit credential input. */
   current(context: HttpContext): Promise<CurrentAccountInput>
 }
 
@@ -195,6 +198,7 @@ export interface ResolvedAdmissionConfig {
   invitation: { required: boolean } | null
   approval: { authorize: AdmissionAuthorizeCallbacks } | null
   guard?: AdmissionGuard
+  /** Receives committed admission notifications; failures surface as `E_ADMISSION_POST_COMMIT`. */
   onEvent?: (notification: AdmissionNotification) => Promise<void>
 }
 
@@ -269,6 +273,7 @@ export interface AdmissionFake extends Disposable {
    * ```
    */
   restore(): void
+  /** Restore the fake automatically when leaving a `using` scope. */
   [Symbol.dispose](): void
 }
 

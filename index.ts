@@ -1,3 +1,4 @@
+/** @module Account Admission package root */
 export { configure } from './configure.ts'
 export { stubsRoot } from './stubs/main.ts'
 export { defineConfig } from './src/config.ts'

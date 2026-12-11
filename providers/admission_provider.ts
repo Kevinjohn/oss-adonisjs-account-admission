@@ -19,6 +19,7 @@ export default class AdmissionProvider {
 
   constructor(protected app: ApplicationService) {}
 
+  /** Register the lazy admission service and the scoped fake registry. */
   register(): void {
     this.app.container.singleton(AdmissionFakes, () => new AdmissionFakes())
     this.app.container.singleton(AccountAdmission, async (resolver) => {
@@ -33,6 +34,7 @@ export default class AdmissionProvider {
     this.app.container.alias('admission', AccountAdmission)
   }
 
+  /** Resolve and validate admission configuration during application boot. */
   async boot(): Promise<void> {
     await this.#resolveConfiguration()
   }
