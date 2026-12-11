@@ -19,6 +19,9 @@ Authentication answers "who is this?"; admission answers "should this account be
 app?". Keeping admission separate from login lets users sign up, verify their email and view a
 waiting/status page while your product routes remain closed until every configured rule passes.
 
+[Documentation site](https://kevinjohn.github.io/oss-adonisjs-account-admission/) ·
+[Documentation on GitHub](https://github.com/Kevinjohn/oss-adonisjs-account-admission/blob/main/docs/README.md)
+
 ## Why use it
 
 - **Composable gates.** Enable domain allowlists, invitation evidence and approval queues

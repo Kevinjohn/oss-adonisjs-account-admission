@@ -1,3 +1,4 @@
+/** @module Account Admission testing */
 import { RuntimeException } from '@adonisjs/core/exceptions'
 import type { ApplicationService } from '@adonisjs/core/types'
 import { AdmissionFakes } from '../admission_fakes.ts'

@@ -14,6 +14,11 @@ errors and the package's generated public TypeScript API.
 - [Migrate from Account Kit](guide/migrate-from-account-kit.md): move from the bundled admission
   behavior.
 
+## Recipes
+
+- [Bootstrap the first administrator](recipes/bootstrap-first-administrator.md): issue an
+  invitation with approval waiting for its recipient.
+
 ## Reference
 
 - [API, errors and testing](reference/admission.md): service behavior, failure handling and test

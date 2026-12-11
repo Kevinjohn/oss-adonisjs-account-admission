@@ -1,3 +1,4 @@
+/** @module Configured admission service */
 import app from '@adonisjs/core/services/app'
 import type { AccountAdmission } from '../src/service.ts'
 

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Add a VitePress documentation site, a generated TypeDoc API reference and source Markdown checks.
+- Publish the documentation on GitHub Pages and document the first administrator bootstrap.
 - Development tooling: `test:consumer` now migrates and drives the packed package against the peer
   floors and the latest peers, on SQLite and PostgreSQL 16.
 
