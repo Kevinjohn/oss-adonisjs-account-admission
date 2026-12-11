@@ -35,6 +35,8 @@ requirements still apply, so approval alone does not bypass a domain allowlist o
 The operator decision is recorded with its provenance and time. The command does not use the
 application's approval authorization callbacks.
 
-If the invitation was accepted without the hook, run `node ace admission:approve
-admin@example.com` after confirming the account exists. For bootstrap recovery and cancellation,
-see [approval operations](../guide/approval-operations.md#trusted-shell).
+If the invitation was accepted without the hook, confirm the account exists and run
+`node ace admission:approve admin@example.com`. If the installation also requires invitation
+evidence, verify the original acceptance and run `node ace admission:grant-invitation
+admin@example.com` to record it. See [approval operations](../guide/approval-operations.md#trusted-shell)
+for the shell commands and cancellation behavior.
