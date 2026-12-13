@@ -435,7 +435,9 @@ test('a changed spec runs on its own, reports its test count, and fails when non
 test('a step past its limit has its whole process group killed and fails', async ({ cleanup }) => {
   const fixture = await makeCheckProcessFixture({ command: 'hang' })
   cleanup(() => rm(fixture.directory, { recursive: true, force: true }))
-  fixture.environment.CHECK_CHANGED_STEP_LIMIT_MS = '300'
+  // The deadline includes starting the shim and its worker under coverage. Both must be
+  // running before the timeout can exercise process-group cleanup.
+  fixture.environment.CHECK_CHANGED_STEP_LIMIT_MS = '1000'
   const child = launch(fixture, cleanup)
   const output = await captureChildOutput(child)
   const descendantPid = await ownDescendant(fixture, cleanup)

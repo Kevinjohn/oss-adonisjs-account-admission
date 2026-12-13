@@ -35,23 +35,27 @@ pnpm quick:test
 
 Run the repository scripts, not the bare tools. They carry the flags used by CI.
 
-| Script                    | What it does                                                |
-| ------------------------- | ----------------------------------------------------------- |
-| `pnpm format:check`       | Checks formatting with Prettier                             |
-| `pnpm lint`               | Runs ESLint with the AdonisJS config                        |
-| `pnpm typecheck`          | Runs TypeScript without emitting                            |
-| `pnpm quick:test`         | Runs the Japa suite against SQLite                          |
-| `pnpm test`               | Runs `pnpm quick:test` with coverage thresholds             |
-| `pnpm build`              | Compiles to `build/`                                        |
-| `pnpm test:built-exports` | Checks the package's built exports                          |
-| `pnpm test:consumer`      | Packs the package and migrates it in isolated consumer apps |
-| `pnpm check:changed`      | Checks this branch's changes; `--static` skips the suite    |
+| Script                    | What it does                                                  |
+| ------------------------- | ------------------------------------------------------------- |
+| `pnpm format:check`       | Checks formatting with Prettier                               |
+| `pnpm lint`               | Runs ESLint with the AdonisJS config                          |
+| `pnpm typecheck`          | Runs TypeScript without emitting                              |
+| `pnpm quick:test`         | Runs the Japa suite against SQLite                            |
+| `pnpm test`               | Runs `pnpm quick:test` with coverage thresholds               |
+| `pnpm build`              | Compiles to `build/`                                          |
+| `pnpm test:built-exports` | Checks the package's built exports                            |
+| `pnpm test:consumer`      | Packs the package and migrates it in isolated consumer apps   |
+| `pnpm check`              | Runs formatting, lint, typecheck and the covered SQLite suite |
+| `pnpm test:pg`            | Runs the full suite against PostgreSQL 16                     |
+| `pnpm check:changed`      | Checks this branch's changes; `--static` skips the suite      |
 
 `pnpm test:consumer` installs the packed package against the peer floors and the latest peers, on
 SQLite and PostgreSQL 16. Narrow it with `--profile=floor|latest|all` and
 `--database=sqlite|pg|all` (both default to `all`). PostgreSQL needs a running server: set
 `CONSUMER_PG_EXTERNAL=1` with `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` and `DB_DATABASE`.
 Each run uses its own schema and drops it afterwards. Without PostgreSQL, pass `--database=sqlite`.
+`pnpm test:pg` uses the PostgreSQL connection settings in the test helper (defaults to
+`127.0.0.1:55432`, user `account_kit`, database `package_test`) and runs the full suite.
 
 ## Documentation
 
