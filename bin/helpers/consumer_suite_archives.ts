@@ -149,12 +149,7 @@ export async function verifyOriginalPins(
 ) {
   const versions = new Map(archives.map((archive) => [archive.name, archive.version]))
   for (const { path, value } of manifests) {
-    for (const field of [
-      'dependencies',
-      'devDependencies',
-      'optionalDependencies',
-      'peerDependencies',
-    ]) {
+    for (const field of ['dependencies', 'optionalDependencies', 'peerDependencies']) {
       const dependencies = value[field] as Record<string, string> | undefined
       for (const [name, pin] of Object.entries(dependencies ?? {})) {
         const version = versions.get(name)

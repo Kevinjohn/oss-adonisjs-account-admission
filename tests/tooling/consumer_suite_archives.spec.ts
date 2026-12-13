@@ -104,6 +104,17 @@ test('validates the prepared suite archive manifest and installed bytes', async 
       ),
       /pins @suite\/companion-0/
     )
+    await assert.doesNotReject(
+      verifyOriginalPins(
+        [
+          {
+            path: suite.candidate.path,
+            value: { devDependencies: { '@suite/companion-0': '1.2.2' } },
+          },
+        ],
+        suite.archives
+      )
+    )
   } finally {
     await rm(directory, { recursive: true, force: true })
   }
