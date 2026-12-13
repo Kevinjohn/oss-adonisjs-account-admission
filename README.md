@@ -165,6 +165,11 @@ export default defineConfig({
 Use AdonisJS 7 (`@adonisjs/core ^7.0.0`), Node.js 24 or later, Lucid 22 and Account Kit `0.17.4`
 exactly.
 
+Supported databases (tested in CI):
+
+- SQLite (`better-sqlite3`)
+- PostgreSQL 16 (`pg`)
+
 ## License
 
 [MIT](LICENSE.md)
