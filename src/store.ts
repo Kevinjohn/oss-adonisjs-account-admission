@@ -89,8 +89,6 @@ export type UserBound = AdmissionRowBase &
     requested_at: TimestampColumn | null
   }
 
-export type AdmissionRow = BootstrapWaiting | UserBound
-
 /** The user's admission row, or null when nothing was recorded for them. */
 export async function readAdmissionRow(
   client: QueryClientContract,
