@@ -1,6 +1,6 @@
 # Account Admission user stories
 
-This catalogue covers 24 package actions at Account Admission 0.10.3 source baseline `920b927` with Account Kit 0.17.3. It carries forward the story IDs and paths from the Account Kit extraction where they match, and adds entries for separately reachable actions.
+This catalogue covers 24 actions at Account Admission v0.10.4 (`cb3d97ba8afdb551047f8aa8596a4f6feb02c587`) with [Account Kit v0.17.4](https://github.com/Kevinjohn/oss-adonisjs-account-kit/tree/2de2db24364ef5bbbd4acd5e842b28fece2358d6). All stories carry forward from the previous source review at `920b927`, including the original IDs for actions moved from Account Kit.
 
 | Story                                                                 | Action                                           | Status                        |
 | --------------------------------------------------------------------- | ------------------------------------------------ | ----------------------------- |

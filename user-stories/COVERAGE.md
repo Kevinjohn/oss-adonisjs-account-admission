@@ -1,6 +1,6 @@
 # Coverage
 
-24 available package actions. Operator command rows assume the command is registered in Ace. Existing entries keep their catalogue IDs. New identifies an outcome first documented in this refresh.
+24 available package actions. Operator command rows assume the command is registered in Ace. All 24 stories retain their IDs and paths.
 
 | Story                                                                 | Action                                           | Access                                                                                                                         | Status                        | Catalogue |
 | --------------------------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------- | --------- |
@@ -26,5 +26,5 @@
 | [US-ACCOUNT-76](US-ACCOUNT-76-fake-admission-operation.md)            | Fake an admission operation in a test            | A host app with the Admission provider registered. One fake can be active per app.                                             | Current for application tests | Existing  |
 | [US-ACCOUNT-77](US-ACCOUNT-77-record-optional-invitation-evidence.md) | Record optional invitation evidence              | Application configuration and another required rule. A trusted shell is needed for an operator grant.                          | Current                       | Existing  |
 | [US-ACCOUNT-78](US-ACCOUNT-78-exclude-admission-commands.md)          | Exclude Admission commands                       | Edit access to the host application’s `adonisrc.ts`.                                                                           | Current                       | Existing  |
-| [US-ACCOUNT-79](US-ACCOUNT-79-observe-admission-changes.md)           | Observe committed admission changes              | Application configuration with the Admission provider.                                                                         | Current                       | New       |
-| [US-ACCOUNT-80](US-ACCOUNT-80-migrate-bundled-admission.md)           | Move bundled admission to the standalone package | Application configuration, shell and migration access, an existing schema and any needed audit history.                        | Operator                      | New       |
+| [US-ACCOUNT-79](US-ACCOUNT-79-observe-admission-changes.md)           | Observe committed admission changes              | Application configuration with the Admission provider.                                                                         | Current                       | Existing  |
+| [US-ACCOUNT-80](US-ACCOUNT-80-migrate-bundled-admission.md)           | Move bundled admission to the standalone package | Application configuration, shell and migration access, an existing schema and any needed audit history.                        | Operator                      | Existing  |
