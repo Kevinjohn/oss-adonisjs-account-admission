@@ -13,7 +13,7 @@ export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase()
 }
 
-export function isEmailShaped(value: unknown): value is string {
+function isEmailShaped(value: unknown): value is string {
   if (typeof value !== 'string' || value.length > MAX_RAW_EMAIL_LENGTH) return false
 
   const email = normalizeEmail(value)
