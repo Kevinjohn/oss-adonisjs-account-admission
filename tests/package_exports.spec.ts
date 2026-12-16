@@ -1,4 +1,4 @@
-import { access } from 'node:fs/promises'
+import { access, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test } from '@japa/runner'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
@@ -12,6 +12,12 @@ import type * as Testing from '@kevinjohn/adonisjs-account-admission/testing'
 import type * as Types from '@kevinjohn/adonisjs-account-admission/types'
 import { bootTestApp } from './helpers/app.ts'
 import { makeConfig, makeUsersAdapter } from './helpers/fakes.ts'
+
+if (process.env.TEST_BUILT_EXPORTS === '1')
+  test('build excludes tests and tooling directories', async ({ assert }) => {
+    const entries = await readdir(new URL('../build/', import.meta.url))
+    for (const directory of ['tests', 'bin']) assert.notInclude(entries, directory)
+  })
 
 if (process.env.TEST_BUILT_EXPORTS === '1')
   test('loads the built ESM entry points and shares the provider service with the container', async ({
