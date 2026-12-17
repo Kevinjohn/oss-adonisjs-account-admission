@@ -8,8 +8,8 @@ how to explain a refusal.
 
 Export `defineConfig(rules)` from `config/admission.ts`. The Admission provider validates the
 rules at application boot. An async factory receives the application and can resolve registered
-services for policy callbacks. Configure at least one requirement. Every configured requirement
-must pass.
+services for policy callbacks. Configure at least one required rule. Admission requires all required
+rules to pass.
 
 | Setting                                                     | What it checks                                                                                                                                                                        |
 | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -17,8 +17,9 @@ must pass.
 | `invitation: { required: boolean }`                         | Invitation evidence recorded by the acceptance hook or operator grant. `required: true` gates admission; `required: false` records optional evidence alongside another required rule. |
 | `approval: { required: true, authorize: { decide, list } }` | A recorded approval. Both policy callbacks must be supplied.                                                                                                                          |
 
-Omit a requirement to disable it. For an approval decision or list request, the actor must already
-meet the configured admission rules, and the corresponding callback must return exactly `true`.
+Omit a setting to disable its rule. The acceptance hook can still record invitation evidence when
+the invitation setting is omitted. For an approval decision or list request, the actor must already
+meet the required admission rules, and the corresponding callback must return exactly `true`.
 An actor cannot decide their own approval.
 
 ### Optional invitation evidence
@@ -58,8 +59,9 @@ export default defineConfig({
 
 With `invitation: { required: false }`:
 
-- `admission.current()` and `admission.require()` gate only on the required rules (`approval` above)
-  and omit `requirements.invitation` from `AdmissionDecision`.
+- `admission.current()` returns the decision for the verified credential, including any unmet
+  required rule. `admission.require()` enforces the decision and checks active status by default.
+  The decision omits `requirements.invitation`.
 - `admission.record(userId)` and `admission.list(...)` still report recorded invitation evidence.
 - `node ace admission:grant-invitation <email> [--role <role>]` records optional operator evidence.
 - If `invitation` is omitted completely, `admission:grant-invitation` exits non-zero with a message
@@ -87,7 +89,7 @@ export default defineConfig({
 ```
 
 Attach `middleware.admission()` to protected routes. It reads the credential from the guard,
-requires an active account by default, then requires all admission rules to pass.
+requires an active account by default, then enforces the required admission rules.
 `middleware.admission({ active: false })` skips the separate active-account check. A configured
 domain rule still requires a confirmed address.
 
@@ -109,7 +111,7 @@ Account Kit's account deletion operation.
 To admit invited people without a second approval, use `withInvitationEvidence({ approve: true })`
 or `withInvitationEvidence(next, { approve: true })`. Install the Admission provider so the hook
 can resolve the configured service. When approval is enabled and the account has no decision, the
-hook locks the inviter's account and checks every configured admission requirement. The account
+hook locks the inviter's account and checks every required admission rule. The account
 is approved if `approval.authorize.decide` also allows it. Existing decisions stay in place.
 An invitation from an operator or a deleted inviter leaves the account waiting unless the
 invitation carries a waiting bootstrap approval.
