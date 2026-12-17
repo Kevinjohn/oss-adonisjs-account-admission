@@ -1,6 +1,6 @@
 # Coverage
 
-24 available package actions. Operator command rows assume the command is registered in Ace. All 24 stories retain their IDs and paths.
+24 available package actions. Operator command rows assume the command is registered in Ace. All 24 stories retain their IDs and paths. “Existing” marks a carried-forward story. “New” would mark a newly documented story.
 
 | Story                                                                 | Action                                           | Access                                                                                                                         | Status                        | Catalogue |
 | --------------------------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------- | --------- |

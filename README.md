@@ -17,7 +17,7 @@ they reach application routes using any combination of:
 
 Authentication answers "who is this?"; admission answers "should this account be let into the
 app?". Keeping admission separate from login lets users sign up, verify their email and view a
-waiting/status page while your product routes remain closed until every configured rule passes.
+waiting/status page while your product routes remain closed until every required rule passes. Optional invitation evidence can be recorded alongside those rules.
 
 [Documentation site](https://kevinjohn.github.io/oss-adonisjs-account-admission/) ·
 [Documentation on GitHub](https://github.com/Kevinjohn/oss-adonisjs-account-admission/blob/main/docs/README.md)
@@ -89,8 +89,9 @@ export default defineConfig({
 ```
 
 Gate routes with `middleware.admission()` (or `middleware.admission({ active: false })` to skip the
-active-account check while keeping admission rules). Read status on an ungated route with
-`admission.current(input)` from `@kevinjohn/adonisjs-account-admission/services/main`.
+active-account check while keeping required admission rules). On an authenticated route outside
+the gate, `admission.current(input)` from
+`@kevinjohn/adonisjs-account-admission/services/main` returns the decision even when a rule is unmet.
 
 Approval routes pass `credential: 'live'` and a verifier as `current` when listing or deciding.
 Trusted server callers who guarantee the credential throughout the operation pass
