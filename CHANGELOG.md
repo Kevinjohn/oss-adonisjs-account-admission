@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.10.5 - 2026-12-17
+
+- Require Account Kit 0.17.5 exactly. Upgrade both packages together.
+- Trim unused internals, narrow the declaration build and refresh development tooling.
+
 ## 0.10.4 - 2026-12-11
 
 - Require Account Kit `0.17.4` exactly. Upgrade the packages together.

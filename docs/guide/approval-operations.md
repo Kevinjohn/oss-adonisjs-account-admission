@@ -108,10 +108,13 @@ the pending pair. With the [invitation acceptance hook](rules-and-routes.md#reco
 installed, the matching invitation can attach its waiting approval on acceptance. The stored
 decision retains the operator provenance and the time it was issued. If the account already
 has an admission row without a decision, the approval moves onto it; a recorded decision is
-kept. A waiting approval whose invitation expired over a minute ago, was revoked or removed, or
-was accepted without the hook is stale. The next bootstrap, any invitation acceptance through the hook, or an
-operator approve or revoke deletes every stale waiting approval. After an acceptance without the
-hook, run `admission:approve` for the account.
+kept. A waiting approval is stale when its matching invitation is missing or expired at least
+one minute ago. Bootstrap sweeps stale waiting approvals before replacing the pending pair.
+Operator approve and revoke sweep them after writing the decision, in the same transaction.
+The acceptance hook sweeps after recording evidence and checking inviter approval when applicable.
+When the hook converts the matching waiting approval directly into a new account admission row,
+it skips the sweep of other waiting approvals. After an acceptance without the hook, run
+`admission:approve` for the account.
 Cancelling bootstrap leaves the invitation usable on its ordinary terms.
 
 Explicit user and operator decision methods deliver admission notifications after commit.
