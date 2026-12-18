@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -14,12 +14,29 @@ import {
   type ConsumerOptions,
   type PostgresSettings,
 } from './test_consumer_options.ts'
+import {
+  readSuiteInputs,
+  suiteDependencies,
+  suiteOverrides,
+  suiteRuntimeClosure,
+  verifyInstalledArchive,
+  verifyOriginalPins,
+  type SuiteInputs,
+} from './helpers/consumer_suite_archives.ts'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 let options: ConsumerOptions
 let pgSettings: PostgresSettings | undefined
+let suite: SuiteInputs | undefined
 try {
   options = parseConsumerArgs(process.argv.slice(2))
+  suite = await readSuiteInputs(
+    process.env,
+    '@kevinjohn/adonisjs-account-admission',
+    'oss-adonisjs-account-admission'
+  )
+  if (suite && (options.profiles.length !== 1 || options.databases.length !== 1))
+    throw new Error('Suite archive runs need one --profile and one --database')
   // This repository has no managed PostgreSQL cluster; point the run at one with DB_*.
   if (options.databases.includes('pg')) pgSettings = postgresSettings(process.env)
 } catch (error) {
@@ -363,7 +380,11 @@ const workdir = await mkdtemp(join(tmpdir(), 'account_admission_consumer_'))
 
 try {
   let tarballPath: string
-  if (options.packagePath) {
+  if (suite) {
+    if (options.packagePath)
+      throw new Error('Do not combine --package with suite archive variables')
+    tarballPath = suite.candidate.path
+  } else if (options.packagePath) {
     tarballPath = resolve(root, options.packagePath)
   } else {
     await run('pnpm', ['build'], root)
@@ -380,7 +401,10 @@ try {
   ) as { peerDependencies: Record<string, string> }
   const ranges = packedManifest.peerDependencies
   const accountKit = checkoutManifest.devDependencies['@kevinjohn/adonisjs-account-kit']
-  if (!accountKit.endsWith(`-${ranges['@kevinjohn/adonisjs-account-kit']}.tgz`))
+  const accountKitArchive = suite?.archives.find(
+    (archive) => archive.name === '@kevinjohn/adonisjs-account-kit'
+  )
+  if (!suite && !accountKit.endsWith(`-${ranges['@kevinjohn/adonisjs-account-kit']}.tgz`))
     throw new Error(
       `The archive requires Account Kit ${ranges['@kevinjohn/adonisjs-account-kit']}; this checkout installs ${accountKit}`
     )
@@ -391,6 +415,19 @@ try {
     await cp(tarballPath, join(appDir, 'package.tgz'))
     const versions = await peerVersions(selected, ranges)
     const sqlite = options.databases.includes('sqlite')
+    const runtimeArchives = suite ? await suiteRuntimeClosure(suite.archives, suite.candidate) : []
+    if (suite)
+      await verifyOriginalPins(
+        await Promise.all(
+          suite.archives.map(async (archive) => ({
+            path: archive.path,
+            value: JSON.parse(
+              await run('tar', ['-xOf', archive.path, 'package/package.json'], root)
+            ),
+          }))
+        ),
+        suite.archives
+      )
     await writeFile(
       join(appDir, 'package.json'),
       JSON.stringify(
@@ -403,7 +440,10 @@ try {
             : {}),
           dependencies: {
             '@kevinjohn/adonisjs-account-admission': 'file:./package.tgz',
-            '@kevinjohn/adonisjs-account-kit': accountKit,
+            '@kevinjohn/adonisjs-account-kit': suite
+              ? `file:${accountKitArchive!.path}`
+              : accountKit,
+            ...(suite ? suiteDependencies(runtimeArchives) : {}),
             ...versions,
             // Only the selected engines' drivers, so no run leans on a driver it did not ask for.
             ...(sqlite
@@ -418,7 +458,14 @@ try {
     )
     await writeFile(
       join(appDir, 'pnpm-workspace.yaml'),
-      JSON.stringify({ allowBuilds: sqlite ? { 'better-sqlite3': true } : {} }, null, 2) + '\n'
+      JSON.stringify(
+        {
+          allowBuilds: sqlite ? { 'better-sqlite3': true } : {},
+          ...(suite ? { overrides: suiteOverrides(runtimeArchives) } : {}),
+        },
+        null,
+        2
+      ) + '\n'
     )
 
     // No overrides: an unmet peer between the selected versions fails the install, as it would
@@ -430,6 +477,9 @@ try {
     if (/unmet peer|issues with peer dependencies|ERR_PNPM_PEER_DEP/i.test(installOutput)) {
       throw new Error(`Consumer installation reported peer dependency issues:\n${installOutput}`)
     }
+    if (suite)
+      for (const archive of runtimeArchives)
+        await verifyInstalledArchive(archive, join(appDir, 'node_modules', archive.name))
     const resolved: string[] = []
     for (const name of rangedPeers) {
       const installed = JSON.parse(
@@ -489,6 +539,26 @@ try {
         }
       }
       if (failure !== undefined) throw failure
+      if (suite)
+        await writeFile(
+          suite.evidencePath,
+          JSON.stringify(
+            {
+              name: suite.candidate.name,
+              version: suite.candidate.version,
+              sha256: createHash('sha256')
+                .update(await readFile(tarballPath))
+                .digest('hex'),
+              profile: selected,
+              database: engine,
+              archives: Object.fromEntries(
+                runtimeArchives.map(({ name, sha256 }) => [name, sha256])
+              ),
+            },
+            null,
+            2
+          ) + '\n'
+        )
       console.log(`[consumer] PASS ${selected}/${engine} packed migrations and admission service`)
     }
   }
