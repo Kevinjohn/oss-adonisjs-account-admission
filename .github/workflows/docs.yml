@@ -7,7 +7,6 @@ on:
     paths:
       - '**/*.md'
       - 'docs/**'
-      - '.vitepress/**'
       - 'patches/**'
       - 'index.ts'
       - 'configure.ts'
@@ -28,7 +27,6 @@ on:
     paths:
       - '**/*.md'
       - 'docs/**'
-      - '.vitepress/**'
       - 'patches/**'
       - 'index.ts'
       - 'configure.ts'

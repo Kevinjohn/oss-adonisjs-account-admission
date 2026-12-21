@@ -3,9 +3,6 @@ import { registerGitHubLinkRewriter, repository } from './github_links.ts'
 import { nav, sidebar } from './navigation.ts'
 
 export default defineConfig({
-  srcDir: 'docs',
-  outDir: 'docs/.vitepress/dist',
-  cacheDir: 'docs/.vitepress/cache',
   title: 'Account Admission',
   description: 'Account admission gates and approval operations for AdonisJS 7 applications.',
   base: '/oss-adonisjs-account-admission/',

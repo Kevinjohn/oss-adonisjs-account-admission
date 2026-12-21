@@ -158,8 +158,8 @@ export default defineConfig({
 - [Migrate from Account Kit's bundled admission](docs/guide/migrate-from-account-kit.md)
 - [API, errors and testing](docs/reference/admission.md)
 - [Decisions](DECISIONS.md) and [user stories](user-stories/README.md)
-- **Project files**: [CHANGELOG.md](CHANGELOG.md), [CONTRIBUTING.md](CONTRIBUTING.md),
-  [SECURITY.md](SECURITY.md).
+- **Project files**: [CHANGELOG.md](CHANGELOG.md), [CONTRIBUTING.md](.github/CONTRIBUTING.md),
+  [SECURITY.md](.github/SECURITY.md).
 
 ## Supported AdonisJS versions
 

@@ -2,7 +2,14 @@ import { configPkg } from '@adonisjs/eslint-config'
 
 export default [
   ...configPkg({
-    ignores: ['build/**', 'tmp/**', 'tests/fixtures/**', 'stubs/**/*.stub', 'docs/.vitepress/**'],
+    ignores: [
+      'build/**',
+      'tmp/**',
+      'tests/fixtures/**',
+      'stubs/**/*.stub',
+      'docs/.vitepress/cache/**',
+      'docs/.vitepress/dist/**',
+    ],
   }),
   {
     rules: {
