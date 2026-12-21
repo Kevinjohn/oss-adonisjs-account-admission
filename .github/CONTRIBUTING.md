@@ -79,7 +79,3 @@ reported as skipped.
 - Keep changes focused on one problem.
 - Add tests that fail before your change and pass after.
 - Update `README.md` and `CHANGELOG.md` (under `## Unreleased`) for changes visible to users.
-
-## Code of conduct
-
-Everyone taking part in this project follows the [code of conduct](CODE_OF_CONDUCT.md).

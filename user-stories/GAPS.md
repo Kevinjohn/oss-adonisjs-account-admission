@@ -17,9 +17,8 @@
 
 ## Retained historical specification difference
 
-GAP-02. The [extraction specification §2.3](../SPEC.md#23-errors-compact-actionable-hierarchy)
+GAP-02. The original extraction specification (§2.3)
 assigned invalid cursors and missing users to built-in argument errors. The current [error
 reference](../docs/reference/admission.md#handle-failures) and [public errors](../src/errors.ts)
 describe dedicated unknown-user, unknown-actor, list-query and invitation-disabled errors.
-Stories use the current contract. The extraction specification is preserved as the original design
-record.
+Stories use the current contract.
