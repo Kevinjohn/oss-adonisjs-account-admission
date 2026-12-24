@@ -20,7 +20,7 @@ The [configure hook](../../configure.ts) is also exported from the package root.
 
 ## Generate the full API reference
 
-From the repository root with Node.js 24, run:
+From the repository root with Node.js 24 (24.11.1 or later), run:
 
 ```sh
 pnpm install --frozen-lockfile
