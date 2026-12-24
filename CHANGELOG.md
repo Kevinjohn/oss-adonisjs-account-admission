@@ -2,7 +2,11 @@
 
 ## Unreleased
 
+## 0.10.6 - 2026-12-24
+
 - Require Node.js 24.11.1 or later.
+- Require Account Kit 0.17.6 exactly. Upgrade both packages together.
+- State the exact Node.js floor in the setup and contributor guides.
 
 ## 0.10.5 - 2026-12-17
 

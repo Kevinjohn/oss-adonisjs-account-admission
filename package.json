@@ -1,7 +1,7 @@
 {
   "name": "@kevinjohn/adonisjs-account-admission",
   "description": "Account admission gating, approval queues, domain allowlists and invitation evidence for AdonisJS apps on Account Kit",
-  "version": "0.10.5",
+  "version": "0.10.6",
   "engines": {
     "node": ">=24.11.1"
   },
@@ -112,7 +112,7 @@
     "@japa/expect-type": "^2.0.4",
     "@japa/file-system": "^3.0.0",
     "@japa/runner": "^5.4.0",
-    "@kevinjohn/adonisjs-account-kit": "https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.17.5/kevinjohn-adonisjs-account-kit-0.17.5.tgz",
+    "@kevinjohn/adonisjs-account-kit": "https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.17.6/kevinjohn-adonisjs-account-kit-0.17.6.tgz",
     "@poppinss/ts-exec": "^1.5.2",
     "@types/luxon": "^3.0.0",
     "@types/node": "^24.0.0",
@@ -135,7 +135,7 @@
     "@adonisjs/limiter": "^3.0.0",
     "@adonisjs/lucid": "^22.4.2",
     "@adonisjs/session": "^8.1.0",
-    "@kevinjohn/adonisjs-account-kit": "0.17.5",
+    "@kevinjohn/adonisjs-account-kit": "0.17.6",
     "luxon": "^3.0.0",
     "typescript": "^5.9.3 || ^6.0.3"
   },
