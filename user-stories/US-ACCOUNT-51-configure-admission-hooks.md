@@ -14,7 +14,7 @@ As an application integrator, I want to record the invitation used at account cr
 - The first evidence is retained on subsequent callbacks. Evidence from any scope may satisfy the application-wide invitation requirement and stays on the account until deletion. When Account Kit consumes multiple invitations at once, it applies the unscoped invitation first, then the remaining invitations in ascending scope order.
 - A waiting approval attaches only for an unscoped operator invitation matching both bootstrap email and invitation ID. With no admission row, the waiting row becomes the account's row with its approval and new evidence. If a row already exists, a null approval status allows the waiting decision to be copied. An existing approval status stays in place. The matching waiting row is then deleted.
 - When a waiting row does not become the account's row, record evidence if missing and [sweep stale waiting approvals](REFERENCE.md#bootstrap-waiting-approvals) after any inviter approval check. The optional callback receives the same inputs and runs after Admission's work in the acceptance transaction.
-- If acceptance work or the optional callback throws, Account Kit rolls back account creation and Admission's evidence writes; Admission sends no notification. When the callback throws a committed-class error such as `E_ACCOUNT_KIT_POST_COMMIT` before commit, Account Kit 0.17.5 wraps it in `RuntimeException` with the original error as `cause` ([source at v0.17.5](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/v0.17.5/src/transaction.ts#L494-L504)). The wrapped error does not mean the transaction committed.
+- If acceptance work or the optional callback throws, Account Kit rolls back account creation and Admission's evidence writes; Admission sends no notification. When the callback throws a committed-class error such as `E_ACCOUNT_KIT_POST_COMMIT` before commit, Account Kit 0.17.6 wraps it in `RuntimeException` with the original error as `cause` ([source at v0.17.6](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/v0.17.6/src/transaction.ts#L494-L504)). The wrapped error does not mean the transaction committed.
 - `approve` defaults to `false`. With `approve: true` and the Admission provider registered, an account with no approval decision is also approved, with the invitation's inviter as the approver, when approval is enabled, the distinct inviter exists, meets every required admission rule and `authorize.decide(inviter, user.id, { trx })` returns true. An operator invitation, deleted or unadmitted inviter, or denied policy leaves it without this approval. The hook also preserves a stored approval status with incomplete provenance. On PostgreSQL, a deadlock while locking the inviter aborts acceptance and can be retried. No `admission.approved` event is sent.
 
 ## User flow
@@ -32,7 +32,7 @@ flowchart TD
 
 ## Code flow
 
-The code flow starts at the callback shared by [Kit invitation-link acceptance](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/v0.17.5/src/invitations.ts) and [Kit’s confirmed-email matching](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/v0.17.5/src/invitation_match.ts).
+The code flow starts at the callback shared by [Kit invitation-link acceptance](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/v0.17.6/src/invitations.ts) and [Kit’s confirmed-email matching](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/v0.17.6/src/invitation_match.ts).
 
 ```mermaid
 flowchart TD
@@ -53,4 +53,4 @@ flowchart TD
   E -->|Callback completes| Y["Return to Account Kit to complete acceptance"]
 ```
 
-**Code references:** [`src/hooks.ts`](../src/hooks.ts), [`src/store.ts`](../src/store.ts), [`src/decisions.ts`](../src/decisions.ts), [Account Kit transaction callback](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/v0.17.5/src/transaction.ts#L494-L504)
+**Code references:** [`src/hooks.ts`](../src/hooks.ts), [`src/store.ts`](../src/store.ts), [`src/decisions.ts`](../src/decisions.ts), [Account Kit transaction callback](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/v0.17.6/src/transaction.ts#L494-L504)
