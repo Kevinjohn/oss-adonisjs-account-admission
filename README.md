@@ -2,7 +2,7 @@
 
 [![checks](https://github.com/Kevinjohn/oss-adonisjs-account-admission/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/Kevinjohn/oss-adonisjs-account-admission/actions/workflows/checks.yml)
 [![coverage](https://codecov.io/gh/Kevinjohn/oss-adonisjs-account-admission/branch/main/graph/badge.svg)](https://app.codecov.io/gh/Kevinjohn/oss-adonisjs-account-admission)
-[![Node.js 24+](https://img.shields.io/badge/node-%3E%3D24-339933)](package.json)
+[![Node.js 24.11.1+](https://img.shields.io/badge/node-%3E%3D24.11.1-339933)](package.json)
 [![AdonisJS 7](https://img.shields.io/badge/AdonisJS-7-5a45ff)](https://adonisjs.com)
 
 > Pre-release (`0.10.5`). Installed from GitHub releases; not published to npm.
@@ -41,7 +41,7 @@ using Account Kit.
 
 ## Install
 
-Requires Node.js 24+, AdonisJS 7 (`@adonisjs/core ^7.0.0`), Lucid 22 and Account Kit `0.17.5`
+Requires Node.js 24.11.1+, AdonisJS 7 (`@adonisjs/core ^7.0.0`), Lucid 22 and Account Kit `0.17.5`
 ([0.10.5 release notes](https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/tag/v0.10.5)):
 
 ```sh
@@ -163,7 +163,7 @@ export default defineConfig({
 
 ## Supported AdonisJS versions
 
-Use AdonisJS 7 (`@adonisjs/core ^7.0.0`), Node.js 24 or later, Lucid 22 and Account Kit `0.17.5`
+Use AdonisJS 7 (`@adonisjs/core ^7.0.0`), Node.js 24.11.1 or later, Lucid 22 and Account Kit `0.17.5`
 exactly.
 
 Supported databases (tested in CI):
