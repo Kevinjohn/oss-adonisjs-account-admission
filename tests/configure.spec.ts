@@ -1,3 +1,4 @@
+import { rejects } from 'node:assert/strict'
 import { mkdir, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -454,7 +455,7 @@ export default defineConfig({ connection: env.get('DB_CONNECTION'), connections:
           (line) => line.includes('several migration paths') && line.includes('Nothing was written')
         )
       )
-      await assert.rejects(() => readFile(join(root, 'config', 'admission.ts'), 'utf8'))
+      await rejects(readFile(join(root, 'config', 'admission.ts'), 'utf8'), { code: 'ENOENT' })
       assert.equal(await fs.contents('start/kernel.ts'), kernel)
 
       process.exitCode = undefined
@@ -647,7 +648,7 @@ export default defineConfig({ connection: env.get('DB_CONNECTION', 'sqlite'), co
         )
       )
       assert.lengthOf(await readdir(join(root, 'database/landlord')), 1)
-      await assert.rejects(() => readFile(join(root, 'config', 'admission.ts'), 'utf8'))
+      await rejects(readFile(join(root, 'config', 'admission.ts'), 'utf8'), { code: 'ENOENT' })
     } finally {
       console.error = logError
       process.exitCode = previousExitCode
@@ -664,7 +665,7 @@ export default defineConfig({ connection: env.get('DB_CONNECTION', 'sqlite'), co
       assert.equal(process.exitCode, 1)
       process.exitCode = previousExitCode
       assert.lengthOf(await readdir(join(root, 'database', 'migrations')), 0)
-      await assert.rejects(() => readFile(join(root, 'config', 'admission.ts'), 'utf8'))
+      await rejects(readFile(join(root, 'config', 'admission.ts'), 'utf8'), { code: 'ENOENT' })
     } finally {
       await rm(root, { recursive: true, force: true })
     }

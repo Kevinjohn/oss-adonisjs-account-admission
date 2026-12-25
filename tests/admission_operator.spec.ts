@@ -1,7 +1,9 @@
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { test } from '@japa/runner'
 import {
+  E_ADMISSION_APPROVAL_DISABLED,
   E_ADMISSION_CONFLICT,
+  E_ADMISSION_INVITATION_DISABLED,
   E_ADMISSION_INVALID_TRANSITION,
   E_ADMISSION_INVITATION_ALREADY_RECORDED,
   E_ADMISSION_USER_NOT_FOUND,
@@ -172,17 +174,21 @@ test.group('admission operator', (group) => {
     const { admission: invited } = await makeAdmission(kit)
     // Calling without awaiting must not throw: callers chain `.catch()` on the returned promise.
     const refusals = [
-      () => admission.operator.approve({ email: person.email }),
-      () => admission.operator.revoke({ email: person.email }),
-      () => admission.operator.grantInvitation({ email: person.email }),
-      () => invited.operator.grantInvitation({ email: person.email, role: '' }),
-    ]
-    for (const call of refusals) {
+      [() => admission.operator.approve({ email: person.email }), E_ADMISSION_APPROVAL_DISABLED],
+      [() => admission.operator.revoke({ email: person.email }), E_ADMISSION_APPROVAL_DISABLED],
+      [
+        () => admission.operator.grantInvitation({ email: person.email }),
+        E_ADMISSION_INVITATION_DISABLED,
+      ],
+      [() => invited.operator.grantInvitation({ email: person.email, role: '' }), /Invalid role/],
+    ] as const
+    for (const [call, expected] of refusals) {
       let pending: Promise<unknown> | undefined
       assert.doesNotThrow(() => {
         pending = call()
       })
-      await assert.rejects(() => pending!)
+      await assert.rejects(() => pending!, expected)
     }
+    assert.isNull(await admission.record(person.id))
   })
 })
