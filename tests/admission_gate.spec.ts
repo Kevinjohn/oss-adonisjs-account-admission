@@ -101,6 +101,73 @@ test.group('admission gate', (group) => {
     })
   }
 
+  test('a fixed-seed admission lifecycle gates an existing credential after each transition', async ({
+    assert,
+  }) => {
+    const seed = 0x5eed_2026
+    let state = seed
+    const next = () => {
+      state = (Math.imul(state, 1_664_525) + 1_013_904_223) >>> 0
+      return state
+    }
+    const { admission } = await makeAdmission(kit, approvalOnly, {
+      authentication: strategies.session.authentication,
+    })
+    const actor = await insertUser(kit, { email: 'seeded-actor@example.test' })
+    await writeAdmissionRow(kit, actor.id, { approval: 'approved' })
+    const approvedPerson = await insertUser(kit, { email: 'seeded-approved@example.test' })
+    const rejectedPerson = await insertUser(kit, { email: 'seeded-rejected@example.test' })
+    const approvedInput = await strategies.session.signIn(kit, approvedPerson.id)
+    const rejectedInput = await strategies.session.signIn(kit, rejectedPerson.id)
+    const approvedSubject = {
+      credential: 'trusted' as const,
+      actorId: actor.id,
+      userId: approvedPerson.id,
+    }
+    const rejectedSubject = {
+      credential: 'trusted' as const,
+      actorId: actor.id,
+      userId: rejectedPerson.id,
+    }
+
+    const check = async (input: CurrentAccountInput, userId: UserId, admitted: boolean) => {
+      const current = await admission.current(input)
+      assert.equal(current.account.id, userId, `seed ${seed}: account lookup`)
+      assert.equal(current.decision.admitted, admitted, `seed ${seed}: decision`)
+
+      const result = await admission.require(input).then(
+        (value) => ({ value }),
+        (error: unknown) => ({ error })
+      )
+      if (admitted) {
+        assert.property(result, 'value', `seed ${seed}: approved credential is admitted`)
+      } else {
+        assert.property(result, 'error', `seed ${seed}: unapproved credential is refused`)
+        const error = (result as { error: { code: string; status: number } }).error
+        assert.equal(error.code, 'E_ADMISSION_REQUIRED')
+        assert.equal(error.status, 403)
+      }
+    }
+
+    await check(approvedInput, approvedPerson.id, false)
+    await check(rejectedInput, rejectedPerson.id, false)
+
+    const transitionOrder = next() % 2 === 0 ? ['approve', 'reject'] : ['reject', 'approve']
+    for (const transition of transitionOrder) {
+      if (transition === 'approve') {
+        await admission.approve(approvedSubject)
+        await check(approvedInput, approvedPerson.id, true)
+        await admission.revoke(approvedSubject)
+        await check(approvedInput, approvedPerson.id, false)
+        await admission.approve(approvedSubject)
+        await check(approvedInput, approvedPerson.id, true)
+      } else {
+        await admission.reject(rejectedSubject)
+        await check(rejectedInput, rejectedPerson.id, false)
+      }
+    }
+  })
+
   test('refuses a credential whose account is gone with an Admission session error', async ({
     assert,
   }) => {
