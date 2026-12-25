@@ -60,7 +60,13 @@ export async function resolveAdmissionConfig(
       fail('approval.authorize.decide and approval.authorize.list must both be functions')
     if (authorize.filterList !== undefined && typeof authorize.filterList !== 'function')
       fail('approval.authorize.filterList must be a function')
-    resolvedApproval = { authorize }
+    resolvedApproval = {
+      authorize: Object.freeze({
+        decide: authorize.decide,
+        list: authorize.list,
+        ...(authorize.filterList === undefined ? {} : { filterList: authorize.filterList }),
+      }),
+    }
   }
 
   if (onEvent !== undefined && typeof onEvent !== 'function') fail('onEvent must be a function')

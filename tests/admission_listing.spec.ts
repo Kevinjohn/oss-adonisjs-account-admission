@@ -560,19 +560,74 @@ test.group('admission listing', (group) => {
     }
     assert.deepEqual(seen, [people[12].id, people[13].id])
 
-    // A misbehaving filterList that returns a non-array fails closed.
-    const { admission: broken } = await makeAdmission(kit, {
-      approval: {
+    // A misbehaving filterList that returns a non-array, fabricated, duplicate, or sparse result fails closed.
+    const badFilters: Array<NonNullable<Parameters<typeof makeAdmission>[1]>['approval']> = [
+      {
+        required: true,
+        authorize: { ...allowDecisions, filterList: async () => undefined as never },
+      },
+      {
         required: true,
         authorize: {
           ...allowDecisions,
-          filterList: async () => undefined as never,
+          filterList: async (_actor, records) => [{ ...records[0], email: 'fake@gotham.test' }],
+        },
+      },
+      {
+        required: true,
+        authorize: {
+          ...allowDecisions,
+          filterList: async (_actor, records) => [records[0], records[0]],
+        },
+      },
+      {
+        required: true,
+        authorize: {
+          ...allowDecisions,
+          filterList: async () => {
+            const sparse: never[] = []
+            sparse.length = 1
+            return sparse
+          },
+        },
+      },
+    ]
+    for (const approval of badFilters) {
+      const { admission: broken } = await makeAdmission(kit, { approval })
+      await assert.rejects(
+        () => broken.list({ credential: 'trusted', actorId: actor.id, status: 'pending' }),
+        RuntimeException
+      )
+    }
+
+    // Reversed return order is normalized back to original batch order, and context/views are frozen.
+    const { admission: ordered } = await makeAdmission(kit, {
+      approval: {
+        required: true,
+        authorize: {
+          decide: async () => true,
+          list: async (_actor, context) => {
+            assert.isTrue(Object.isFrozen(context))
+            return true
+          },
+          filterList: async (_actor, records, context) => {
+            assert.isTrue(Object.isFrozen(context))
+            assert.isTrue(Object.isFrozen(records))
+            assert.isTrue(Object.isFrozen(records[0]))
+            return [...records].reverse()
+          },
         },
       },
     })
-    await assert.rejects(
-      () => broken.list({ credential: 'trusted', actorId: actor.id, status: 'pending' }),
-      RuntimeException
+    const reversed = await ordered.list({
+      credential: 'trusted',
+      actorId: actor.id,
+      status: 'pending',
+      limit: 3,
+    })
+    assert.deepEqual(
+      reversed.items.map((item) => item.userId),
+      [people[0].id, people[1].id, people[2].id]
     )
   })
 })

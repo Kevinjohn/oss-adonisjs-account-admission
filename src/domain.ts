@@ -151,12 +151,12 @@ export function validateScope(value: unknown, onInvalid: () => Error): string | 
   return value
 }
 
-/** Build the `AuthorizationContext` passed to approval authorization callbacks. */
+/** Build a frozen `AuthorizationContext` passed to approval authorization callbacks. */
 export function authorizationContext(
   trx: Trx,
   scope: string | null | undefined
 ): AuthorizationContext {
-  return scope === undefined ? { trx } : { trx, scope }
+  return Object.freeze(scope === undefined ? { trx } : { trx, scope })
 }
 
 /** Read the enabled approval rules before any approval operation. */

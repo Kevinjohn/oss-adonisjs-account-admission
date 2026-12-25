@@ -1,4 +1,3 @@
-import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { sqlTimestamp, TransactionManager } from '@kevinjohn/adonisjs-account-kit/transaction'
 import type { AccountUser, Trx, UserId } from '@kevinjohn/adonisjs-account-kit/types'
 import { DateTime } from 'luxon'
@@ -12,6 +11,7 @@ import {
 } from './domain.ts'
 import {
   E_ADMISSION_FORBIDDEN,
+  E_ADMISSION_INVALID_INPUT,
   E_ADMISSION_INVALID_TRANSITION,
   E_ADMISSION_UNKNOWN_ACTOR,
   E_ADMISSION_USER_NOT_FOUND,
@@ -109,6 +109,10 @@ export async function approveFromInvitation(
   scope?: string | null
 ): Promise<void> {
   if (!config.approval || String(inviterId) === String(subject.id)) return
+  const validatedScope = validateScope(
+    scope,
+    () => new E_ADMISSION_INVALID_INPUT('Invalid admission scope')
+  )
   const { users } = kit
   await users.lock(trx, inviterId)
   const actor = await users.findById(inviterId, trx)
@@ -119,7 +123,7 @@ export async function approveFromInvitation(
     (await config.approval.authorize.decide(
       actor,
       subject.id,
-      authorizationContext(trx, scope)
+      authorizationContext(trx, validatedScope)
     )) !== true
   )
     return
@@ -142,7 +146,7 @@ export async function decideAdmission(
   const { authorize } = requireApproval(deps.config)
   const scope = validateScope(
     input.scope,
-    () => new InvalidArgumentsException('Invalid admission scope')
+    () => new E_ADMISSION_INVALID_INPUT('Invalid admission scope')
   )
   const { users } = deps.kit
   const operationId = randomUUID()

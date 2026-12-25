@@ -55,7 +55,8 @@ test.group('admission config', () => {
       includeSubdomains: true,
     })
     assert.isNull(resolved!.invitation)
-    assert.equal(resolved!.approval?.authorize, allowDecisions)
+    assert.deepEqual(resolved!.approval?.authorize, allowDecisions)
+    assert.isTrue(Object.isFrozen(resolved!.approval?.authorize))
     const optionalInvitation = await resolve({
       invitation: { required: false },
       approval: { required: true, authorize: allowDecisions },
@@ -133,12 +134,19 @@ test.group('admission config', () => {
       /approval\.authorize\.filterList must be a function/
     )
     const filterList = async (_actor: unknown, records: readonly unknown[]) => records
+    const mutableAuthorize: Record<string, unknown> = {
+      ...allowDecisions,
+      filterList,
+    }
     const resolved = await resolve({
       approval: {
         required: true,
-        authorize: { ...allowDecisions, filterList: filterList as never },
+        authorize: mutableAuthorize as never,
       },
     })
+    assert.equal(resolved!.approval?.authorize.filterList, filterList)
+    assert.isTrue(Object.isFrozen(resolved!.approval?.authorize))
+    delete mutableAuthorize.filterList
     assert.equal(resolved!.approval?.authorize.filterList, filterList)
   })
 

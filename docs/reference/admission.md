@@ -61,7 +61,8 @@ owns HTTP response rendering and what admission information it exposes to each c
 | `E_ADMISSION_FORBIDDEN`                   |    403 | The application actor could not list or decide.                                                                                                          |
 | `E_ADMISSION_USER_NOT_FOUND`              |    404 | The requested subject account does not exist.                                                                                                            |
 | `E_ADMISSION_UNKNOWN_ACTOR`               |    422 | The deciding or listing actor does not exist.                                                                                                            |
-| `E_ADMISSION_INVALID_LIST_QUERY`          |    422 | A listing status filter, page limit or cursor is invalid.                                                                                                |
+| `E_ADMISSION_INVALID_INPUT`               |    422 | A decision input (such as `scope`) is invalid.                                                                                                           |
+| `E_ADMISSION_INVALID_LIST_QUERY`          |    422 | A listing status filter, page limit, cursor or scope is invalid.                                                                                         |
 | `E_ADMISSION_INVITATION_DISABLED`         |    500 | The operator attempted to record invitation evidence when it is disabled. See [trusted shell operations](../guide/approval-operations.md#trusted-shell). |
 | `E_ADMISSION_APPROVAL_DISABLED`           |    500 | An approval operation ran when approval is disabled. Its `code` is `E_INVALID_ARGUMENTS_EXCEPTION`.                                                      |
 | `E_ADMISSION_INVALID_TRANSITION`          |    409 | The decision is not allowed from the current approval status. Read the record before deciding again.                                                     |

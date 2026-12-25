@@ -2,6 +2,7 @@ import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { test } from '@japa/runner'
 import {
   E_ADMISSION_FORBIDDEN,
+  E_ADMISSION_INVALID_INPUT,
   E_ADMISSION_INVALID_TRANSITION,
   E_ADMISSION_POST_COMMIT,
   E_ADMISSION_UNKNOWN_ACTOR,
@@ -743,17 +744,19 @@ test.group('admission decisions', (group) => {
     })
 
     for (const transition of transitions)
-      for (const badScope of ['', 'x'.repeat(256), 42 as unknown as string])
-        await assert.rejects(
-          () =>
-            admission[transition]({
-              credential: 'trusted',
-              actorId: actor.id,
-              userId: person.id,
-              scope: badScope,
-            }),
-          InvalidArgumentsException
-        )
+      for (const badScope of ['', 'x'.repeat(256), 42 as unknown as string]) {
+        const failure = await admission[transition]({
+          credential: 'trusted',
+          actorId: actor.id,
+          userId: person.id,
+          scope: badScope,
+        }).catch((error: unknown) => error)
+        assert.instanceOf(failure, E_ADMISSION_INVALID_INPUT)
+        assert.include(failure as InstanceType<typeof E_ADMISSION_INVALID_INPUT>, {
+          code: 'E_ADMISSION_INVALID_INPUT',
+          status: 422,
+        })
+      }
     assert.isEmpty(seen)
 
     await assert.rejects(

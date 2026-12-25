@@ -41,7 +41,8 @@ interface InvitationAccepted {
  * per-user action withdraws the admission it grants; deleting the account is the per-user exit.
  *
  * With `{ approve: true }`, also approve an account without a decision when the locked inviter
- * meets admission requirements and the approval policy allows the decision. Account Kit already
+ * meets admission requirements and `authorize.decide` allows the decision (receiving
+ * `invitation.scope` in `context.scope`). Approval remains account-wide; Account Kit already
  * owns the acceptance and subject locks, so concurrent account changes can cause a PostgreSQL
  * deadlock; retry acceptance.
  *

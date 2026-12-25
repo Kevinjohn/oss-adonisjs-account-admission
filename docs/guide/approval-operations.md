@@ -22,7 +22,12 @@ Call `approve`, `reject` or `revoke` with `{ ...actor, userId, scope }`. The ser
 calls `authorize.decide(actor, userId, { trx, scope })` (omitting `scope` when the caller did not
 pass one) before loading the target account. A denied actor
 gets `E_ADMISSION_FORBIDDEN` for any target. An allowed actor gets `E_ADMISSION_USER_NOT_FOUND`
-for a missing target. Self-decisions are forbidden.
+for a missing target. Self-decisions are forbidden. Note that admission records are account-wide
+(one record per user, with no scope column): passing `scope` supplies policy context only, so your
+`authorize.decide` and `authorize.filterList` callbacks must verify that the target account belongs
+to that scope, and approving or revoking an account applies across the whole application. Also note
+that `list` returns sparse pages whenever `filterList` omits part of a batch, and `nextCursor`
+encodes the last scanned row's timestamp and ID (not a filtered position).
 
 ### Migrate a decision policy
 
