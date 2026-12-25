@@ -1,5 +1,6 @@
 import { DateTime } from 'luxon'
 import { test } from '@japa/runner'
+import { E_ADMISSION_REQUIRED } from '../src/errors.ts'
 import { withInvitationEvidence } from '../src/hooks.ts'
 import { TransactionManager } from '@kevinjohn/adonisjs-account-kit/transaction'
 import type { AccountUser, Invitation, Trx } from '@kevinjohn/adonisjs-account-kit/types'
@@ -24,6 +25,7 @@ test.group('admission invitation evidence', (group) => {
       kit,
       { ...invitationOnly, approval: { required: true, authorize: allowDecisions } },
       {
+        authentication: { strategy: 'session', guard: 'web' },
         onInvitationAccepted: withInvitationEvidence(async (user, _invitation, trx) => {
           const row = await trx.from('account_admissions').where('user_id', user.id).first()
           seen.push({ role: row?.invited_role ?? null, source: row?.invitation_source ?? null })
@@ -46,6 +48,14 @@ test.group('admission invitation evidence', (group) => {
     assert.equal(row.invited_email, 'new@example.test')
     assert.isNull(row.approval_status)
     const result = await kit.db.transaction((trx) => admission.decide(user, trx))
+    const denied = await admission
+      .require({ userId: user.id, revision: null })
+      .catch((error) => error)
+    assert.instanceOf(denied, E_ADMISSION_REQUIRED)
+    assert.equal(denied.status, 403)
+    assert.equal(denied.code, 'E_ADMISSION_REQUIRED')
+    assert.deepEqual(denied.decision, result)
+    assert.deepEqual(await kit.db.from('account_admissions').where('user_id', user.id).first(), row)
     assert.deepEqual(result.requirements, {
       invitation: { met: true },
       approval: { met: false, status: 'pending', requested: false },
