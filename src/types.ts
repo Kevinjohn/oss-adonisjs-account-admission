@@ -47,16 +47,29 @@ export interface AdmissionAuthorizeCallbacks {
   /**
    * Whether `actor` may decide admission for the requested ID.
    * The application supplies this ID. Validate its type at the route boundary before comparing it
-   * with stored IDs in a policy.
+   * with stored IDs in a policy. When the caller supplied `scope` (or during invitation-triggered
+   * approval), `context.scope` carries it.
    */
   decide(actor: AccountUser, userId: UserId, context?: AuthorizationContext): Promise<boolean>
   /**
-   * Whether `actor` may list records. Allowing it lets the actor page through every user-bound
-   * admission record, each with the account's current email; `list` has no per-record filter. Deny
-   * it to approvers whose authority covers only some accounts. Use `context.trx` for reads while
-   * the actor is locked.
+   * Whether `actor` may list records. Without `filterList`, allowing it lets the actor page
+   * through every user-bound admission record, each with the account's current email; deny it to
+   * approvers whose authority covers only some accounts unless `filterList` restricts the results.
+   * When the caller supplied `scope`, `context.scope` carries it. Use `context.trx` for reads
+   * while the actor is locked.
    */
   list(actor: AccountUser, context?: AuthorizationContext): Promise<boolean>
+  /**
+   * Optional per-batch filter for `list`. Called only for non-empty batches resolved inside the
+   * listing transaction, with the same `context` (`trx` and optional `scope`) passed to `list`.
+   * Return the subset of `records` that `actor` may see. Batches filtered down to zero items
+   * advance automatically up to the per-call batch bound.
+   */
+  filterList?(
+    actor: AccountUser,
+    records: readonly AdmissionRecord[],
+    context?: AuthorizationContext
+  ): Promise<readonly AdmissionRecord[]>
 }
 
 /**

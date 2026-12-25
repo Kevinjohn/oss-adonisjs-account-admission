@@ -10,7 +10,12 @@ import type { Trx, UserId } from '@kevinjohn/adonisjs-account-kit/types'
 import { DateTime } from 'luxon'
 import { captureActorCredential } from './actor_credential.ts'
 import type { AdmissionCallDependencies } from './decisions.ts'
-import { readAdmissionEvidence, requireApproval } from './domain.ts'
+import {
+  authorizationContext,
+  readAdmissionEvidence,
+  requireApproval,
+  validateScope,
+} from './domain.ts'
 import {
   E_ADMISSION_FORBIDDEN,
   E_ADMISSION_INVALID_LIST_QUERY,
@@ -210,6 +215,7 @@ export async function paginateAdmissions(
     status?: AdmissionApprovalStatus
     cursor?: string
     limit?: number
+    scope?: string | null
   }
 ): Promise<AdmissionPage> {
   const { actorId, verifyActorCredential } = captureActorCredential(input)
@@ -220,6 +226,10 @@ export async function paginateAdmissions(
     throw new E_ADMISSION_INVALID_LIST_QUERY('Invalid admission page limit')
   if (status !== undefined && !statuses.includes(status))
     throw new E_ADMISSION_INVALID_LIST_QUERY('Invalid admission status')
+  const scope = validateScope(
+    input.scope,
+    () => new E_ADMISSION_INVALID_LIST_QUERY('Invalid admission scope')
+  )
   const initialPosition = cursor === undefined ? null : decodeKeysetCursor(cursor)
   const { users } = deps.kit
   return new TransactionManager(deps.db).run(async (trx) => {
@@ -229,7 +239,8 @@ export async function paginateAdmissions(
     if (!actor) throw new E_ADMISSION_UNKNOWN_ACTOR()
     const { admitted } = await deps.decide(actor, trx)
     if (!admitted) throw new E_ADMISSION_FORBIDDEN()
-    if ((await authorize.list(actor, { trx })) !== true) throw new E_ADMISSION_FORBIDDEN()
+    const authContext = authorizationContext(trx, scope)
+    if ((await authorize.list(actor, authContext)) !== true) throw new E_ADMISSION_FORBIDDEN()
 
     // The cursor carries ISO 8601 UTC. Compare in the form this engine stores.
     let position: { createdAt: TimestampColumn; id: number } | null = initialPosition && {
@@ -255,11 +266,19 @@ export async function paginateAdmissions(
       }
 
       const rows = (await query) as UserBound[]
-      const items: AdmissionRecord[] = []
+      let items: AdmissionRecord[] = []
       for (const row of rows.slice(0, limit)) {
         const user = await users.findById(row.user_id, trx)
         // The account can be deleted between the two reads; it no longer has a record.
         if (user) items.push(toAdmissionRecord(row, user.email))
+      }
+      if (authorize.filterList && items.length > 0) {
+        const filtered = await authorize.filterList(actor, items, authContext)
+        if (!Array.isArray(filtered))
+          throw new RuntimeException(
+            'admission: approval.authorize.filterList must return an array'
+          )
+        items = [...filtered]
       }
       if (rows.length <= limit) return { items, nextCursor: null }
 

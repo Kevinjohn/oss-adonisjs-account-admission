@@ -6,6 +6,7 @@ import type { AccountUser, Invitation, Trx } from '@kevinjohn/adonisjs-account-k
 import { useAdmissionApp } from './helpers/admission_schema.ts'
 import { dbTime } from './helpers/db_time.ts'
 import { allowDecisions, makeAdmission, writeAdmissionRow } from './helpers/admission.ts'
+import { tokenFrom } from './helpers/fakes.ts'
 import { invitationHelpers } from './helpers/invitations.ts'
 import { locksRows } from './helpers/dialect.ts'
 import { startWithBackendId, waitForDatabaseLockWait } from './helpers/lock_coordination.ts'
@@ -413,4 +414,53 @@ test.group('admission invitation evidence', (group) => {
       assert.equal(await admission.isAdmitted(user.id), decision === 'approved')
     })
   }
+
+  test('approve forwards invitation.scope to authorize.decide', async ({ assert }) => {
+    const seenScopes: Array<string | null | undefined> = []
+    const { account, recorder, admission } = await makeAdmission(
+      kit,
+      {
+        ...invitationOnly,
+        approval: {
+          required: true,
+          authorize: {
+            list: async () => true,
+            decide: async (_actor, _userId, context) => {
+              seenScopes.push(context?.scope)
+              return context?.scope === 'team-a'
+            },
+          },
+        },
+      },
+      { onInvitationAccepted: withInvitationEvidence({ approve: true }) }
+    )
+    const actor = await createActor()
+    await writeAdmissionRow(kit, actor.id, { approval: 'approved', invited: true })
+
+    await account.invitations.send({
+      actorId: actor.id,
+      email: 'scoped@example.test',
+      role: 'member',
+      scope: 'team-a',
+    })
+    const scopedToken = tokenFrom(recorder.calls.at(-1)!.args[1])
+    const scopedUser = await account.invitations.accept({
+      token: scopedToken,
+      password: 'password123',
+    })
+    assert.isTrue(await admission.isAdmitted(scopedUser.id))
+
+    await account.invitations.send({
+      actorId: actor.id,
+      email: 'unscoped@example.test',
+      role: 'member',
+    })
+    const unscopedToken = tokenFrom(recorder.calls.at(-1)!.args[1])
+    const unscopedUser = await account.invitations.accept({
+      token: unscopedToken,
+      password: 'password123',
+    })
+    assert.isFalse(await admission.isAdmitted(unscopedUser.id))
+    assert.deepEqual(seenScopes, ['team-a', null])
+  })
 })

@@ -58,6 +58,8 @@ export async function resolveAdmissionConfig(
     if (!isObject(authorize)) fail('approval.authorize must be an object')
     if (typeof authorize.decide !== 'function' || typeof authorize.list !== 'function')
       fail('approval.authorize.decide and approval.authorize.list must both be functions')
+    if (authorize.filterList !== undefined && typeof authorize.filterList !== 'function')
+      fail('approval.authorize.filterList must be a function')
     resolvedApproval = { authorize }
   }
 

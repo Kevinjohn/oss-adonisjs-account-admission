@@ -722,4 +722,74 @@ test.group('admission decisions', (group) => {
     )
     assert.isFalse(await admission.isAdmitted(person.id))
   })
+
+  test('forwards optional scope to authorize.decide and rejects invalid scopes before touching the database', async ({
+    assert,
+  }) => {
+    const actor = await owner()
+    const person = await insertUser(kit, { email: 'scoped-subject@example.test' })
+    const seen: Array<{ userId: UserId; scope: string | null | undefined; hasTrx: boolean }> = []
+    const { admission } = await makeAdmission(kit, {
+      approval: {
+        required: true,
+        authorize: {
+          list: async () => true,
+          decide: async (_actor, userId, context) => {
+            seen.push({ userId, scope: context?.scope, hasTrx: Boolean(context?.trx) })
+            return context?.scope !== 'denied'
+          },
+        },
+      },
+    })
+
+    for (const transition of transitions)
+      for (const badScope of ['', 'x'.repeat(256), 42 as unknown as string])
+        await assert.rejects(
+          () =>
+            admission[transition]({
+              credential: 'trusted',
+              actorId: actor.id,
+              userId: person.id,
+              scope: badScope,
+            }),
+          InvalidArgumentsException
+        )
+    assert.isEmpty(seen)
+
+    await assert.rejects(
+      () =>
+        admission.approve({
+          credential: 'trusted',
+          actorId: actor.id,
+          userId: person.id,
+          scope: 'denied',
+        }),
+      E_ADMISSION_FORBIDDEN
+    )
+    await admission.reject({
+      credential: 'trusted',
+      actorId: actor.id,
+      userId: person.id,
+      scope: 'team-a',
+    })
+    await admission.approve({
+      credential: 'trusted',
+      actorId: actor.id,
+      userId: person.id,
+      scope: null,
+    })
+    await admission.revoke({
+      credential: 'trusted',
+      actorId: actor.id,
+      userId: person.id,
+    })
+
+    assert.deepEqual(seen, [
+      { userId: person.id, scope: 'denied', hasTrx: true },
+      { userId: person.id, scope: 'team-a', hasTrx: true },
+      { userId: person.id, scope: null, hasTrx: true },
+      { userId: person.id, scope: undefined, hasTrx: true },
+    ])
+    assert.equal(await status(person), 'revoked')
+  })
 })

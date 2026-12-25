@@ -426,4 +426,153 @@ test.group('admission listing', (group) => {
       'Cannot paginate admissions with a missing creation timestamp'
     )
   })
+
+  test('forwards scope to authorize.list and authorize.filterList and rejects invalid scopes', async ({
+    assert,
+  }) => {
+    const { actor, people } = await seed()
+    const listScopes: Array<string | null | undefined> = []
+    const filterCalls: Array<{
+      count: number
+      scope: string | null | undefined
+      hasTrx: boolean
+    }> = []
+    const allowedByScope = new Map<string, Set<unknown>>([
+      ['team-a', new Set([people.pending.id, people.approved.id])],
+      ['team-b', new Set([people.rejected.id])],
+    ])
+    const { admission } = await makeAdmission(kit, {
+      approval: {
+        required: true,
+        authorize: {
+          decide: async () => true,
+          list: async (_actor, context) => {
+            listScopes.push(context?.scope)
+            return context?.scope !== 'denied'
+          },
+          filterList: async (_actor, records, context) => {
+            filterCalls.push({
+              count: records.length,
+              scope: context?.scope,
+              hasTrx: Boolean(context?.trx),
+            })
+            if (!context?.scope) return records
+            const visible = allowedByScope.get(context.scope) ?? new Set()
+            return records.filter((record) => visible.has(record.userId))
+          },
+        },
+      },
+    })
+
+    for (const badScope of ['', 'x'.repeat(256), 42 as unknown as string])
+      await assert.rejects(
+        () => admission.list({ credential: 'trusted', actorId: actor.id, scope: badScope }),
+        E_ADMISSION_INVALID_LIST_QUERY
+      )
+    assert.isEmpty(listScopes)
+
+    await assert.rejects(
+      () => admission.list({ credential: 'trusted', actorId: actor.id, scope: 'denied' }),
+      E_ADMISSION_FORBIDDEN
+    )
+
+    const teamA = await admission.list({
+      credential: 'trusted',
+      actorId: actor.id,
+      scope: 'team-a',
+    })
+    assert.deepEqual(
+      teamA.items.map((item) => item.userId),
+      [people.pending.id, people.approved.id]
+    )
+    assert.isNull(teamA.nextCursor)
+
+    const unscopedNull = await admission.list({
+      credential: 'trusted',
+      actorId: actor.id,
+      scope: null,
+    })
+    assert.isAbove(unscopedNull.items.length, 2)
+
+    const omitted = await admission.list({ credential: 'trusted', actorId: actor.id })
+    assert.equal(omitted.items.length, unscopedNull.items.length)
+
+    assert.deepEqual(listScopes, ['denied', 'team-a', null, undefined])
+    assert.deepEqual(
+      filterCalls.map(({ scope, hasTrx }) => ({ scope, hasTrx })),
+      [
+        { scope: 'team-a', hasTrx: true },
+        { scope: null, hasTrx: true },
+        { scope: undefined, hasTrx: true },
+      ]
+    )
+  })
+
+  test('filterList advances across fully filtered batches, skips empty batches and fails closed on non-array results', async ({
+    assert,
+  }) => {
+    const actor = await insertUser(kit, { email: 'oracle@gotham.test' })
+    await writeAdmissionRow(kit, actor.id, { approval: 'approved' })
+    const people = []
+    for (let index = 0; index < 14; index++) {
+      const person = await insertUser(kit, { email: `scoped-${index}@gotham.test` })
+      await writeAdmissionRow(kit, person.id, { requested: true })
+      people.push(person)
+    }
+
+    const visible = new Set([people[12].id, people[13].id])
+    let filterCalls = 0
+    const { admission } = await makeAdmission(kit, {
+      approval: {
+        required: true,
+        authorize: {
+          ...allowDecisions,
+          filterList: async (_actor, records) => {
+            filterCalls++
+            return records.filter((record) => visible.has(record.userId))
+          },
+        },
+      },
+    })
+
+    // Empty result set never invokes filterList.
+    const empty = await admission.list({
+      credential: 'trusted',
+      actorId: actor.id,
+      status: 'rejected',
+    })
+    assert.deepEqual(empty, { items: [], nextCursor: null })
+    assert.equal(filterCalls, 0)
+
+    // Ten filtered-out batches stop at MAX_LIST_BATCHES with a continuation cursor.
+    const query = { credential: 'trusted', actorId: actor.id, status: 'pending', limit: 1 } as const
+    const first = await admission.list(query)
+    assert.deepEqual(first.items, [])
+    assert.isString(first.nextCursor)
+    assert.equal(filterCalls, 10)
+
+    const seen: unknown[] = []
+    let cursor: string | null = first.nextCursor
+    while (cursor) {
+      const page = await admission.list({ ...query, cursor })
+      seen.push(...page.items.map(({ userId }) => userId))
+      cursor = page.nextCursor
+    }
+    assert.deepEqual(seen, [people[12].id, people[13].id])
+
+    // A misbehaving filterList that returns a non-array fails closed.
+    const { admission: broken } = await makeAdmission(kit, {
+      approval: {
+        required: true,
+        authorize: {
+          ...allowDecisions,
+          filterList: async () => undefined as never,
+        },
+      },
+    })
+    await assert.rejects(
+      () => broken.list({ credential: 'trusted', actorId: actor.id, status: 'pending' }),
+      RuntimeException
+    )
+  })
 })

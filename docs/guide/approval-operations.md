@@ -7,16 +7,20 @@ the first request timestamp. An initial undecided request emits `admission.reque
 Repeated requests keep the original timestamp. Requests from decided accounts leave their records
 unchanged.
 
-Use `admission.list({ ...actor, status, cursor, limit })` from an owner or approver route. Derive
+Use `admission.list({ ...actor, status, cursor, limit, scope })` from an owner or approver route. Derive
 `actor.actorId` from the host's authenticated context. The package checks the actor's admission and calls
-`authorize.list(actor, { trx })`. `status: 'pending'` lists requested accounts with no decision.
+`authorize.list(actor, { trx, scope })` (omitting `scope` when the caller did not pass one).
+When `authorize.filterList` is configured, each non-empty batch is filtered in one call inside the
+same transaction before returning; batches that filter down to zero items advance automatically up
+to ten batches per call. `status: 'pending'` lists requested accounts with no decision.
 Omit `status` for records of all states. `limit` defaults to 25 and accepts 1–100. Pass
 `nextCursor` back unchanged for the next page. Only a null cursor ends pagination. A page may be
 shorter than the limit, or empty with a cursor, when the account adapter can no longer find some
-accounts: one call reads at most ten page-sized batches.
+accounts or `authorize.filterList` omits them: one call reads at most ten page-sized batches.
 
-Call `approve`, `reject` or `revoke` with `{ ...actor, userId }`. The service checks the actor and
-calls `authorize.decide(actor, userId, { trx })` before loading the target account. A denied actor
+Call `approve`, `reject` or `revoke` with `{ ...actor, userId, scope }`. The service checks the actor and
+calls `authorize.decide(actor, userId, { trx, scope })` (omitting `scope` when the caller did not
+pass one) before loading the target account. A denied actor
 gets `E_ADMISSION_FORBIDDEN` for any target. An allowed actor gets `E_ADMISSION_USER_NOT_FOUND`
 for a missing target. Self-decisions are forbidden.
 

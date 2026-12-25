@@ -86,7 +86,7 @@ export function withInvitationEvidence(
       // automatically, although the gate and operator decisions treat it as no decision.
       if (approve && invitation.inviterId !== null && !existing?.approval_status) {
         const admission = await app.container.make('admission')
-        await admission[recordInviterApproval](user, trx, invitation.inviterId)
+        await admission[recordInviterApproval](user, trx, invitation.inviterId, invitation.scope)
       }
       // After the inviter lock: an operator decision locks its subject before sweeping, so both
       // take a user row before the waiting rows and cannot deadlock on each other.

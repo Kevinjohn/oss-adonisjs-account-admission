@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Accept optional `scope?: string | null` on `approve`, `reject`, `revoke` and `list`, forwarding
+  it in `AuthorizationContext.scope` (and pass `invitation.scope` during
+  `withInvitationEvidence({ approve: true })`).
+- Add optional `approval.authorize.filterList(actor, records, context)` for per-batch filtering
+  inside `list` transactions without N+1 queries.
+
 ## 0.10.6 - 2026-12-24
 
 - Require Node.js 24.11.1 or later.

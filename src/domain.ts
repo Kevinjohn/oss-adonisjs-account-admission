@@ -1,5 +1,5 @@
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
-import type { AccountUser } from '@kevinjohn/adonisjs-account-kit/types'
+import type { AccountUser, AuthorizationContext, Trx } from '@kevinjohn/adonisjs-account-kit/types'
 import { readIsoTimestamp } from '@kevinjohn/adonisjs-account-kit/transaction'
 import { E_ADMISSION_APPROVAL_DISABLED } from './errors.ts'
 import type { UserBound } from './store.ts'
@@ -136,6 +136,27 @@ export function evaluateAdmission(
     admitted: enabled.length > 0 && enabled.every((requirement) => requirement.met),
     requirements,
   }
+}
+
+const MAX_SCOPE_LENGTH = 255
+
+/**
+ * Validate an optional opaque authorization scope. Omitted stays `undefined`; `null` and non-empty
+ * strings up to 255 UTF-16 code units pass through to `AuthorizationContext.scope`.
+ */
+export function validateScope(value: unknown, onInvalid: () => Error): string | null | undefined {
+  if (value === undefined || value === null) return value
+  if (typeof value !== 'string' || value.length < 1 || value.length > MAX_SCOPE_LENGTH)
+    throw onInvalid()
+  return value
+}
+
+/** Build the `AuthorizationContext` passed to approval authorization callbacks. */
+export function authorizationContext(
+  trx: Trx,
+  scope: string | null | undefined
+): AuthorizationContext {
+  return scope === undefined ? { trx } : { trx, scope }
 }
 
 /** Read the enabled approval rules before any approval operation. */
