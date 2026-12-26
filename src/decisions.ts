@@ -3,9 +3,15 @@ import type { AccountUser, Trx, UserId } from '@kevinjohn/adonisjs-account-kit/t
 import { DateTime } from 'luxon'
 import { randomUUID } from 'node:crypto'
 import { captureActorCredential } from './actor_credential.ts'
-import { readAdmissionEvidence, requireApproval } from './domain.ts'
+import {
+  authorizationContext,
+  readAdmissionEvidence,
+  requireApproval,
+  validateScope,
+} from './domain.ts'
 import {
   E_ADMISSION_FORBIDDEN,
+  E_ADMISSION_INVALID_INPUT,
   E_ADMISSION_INVALID_TRANSITION,
   E_ADMISSION_UNKNOWN_ACTOR,
   E_ADMISSION_USER_NOT_FOUND,
@@ -99,16 +105,28 @@ export async function approveFromInvitation(
   { kit, config, decide }: AdmissionCallDependencies,
   trx: Trx,
   subject: AccountUser,
-  inviterId: UserId
+  inviterId: UserId,
+  scope?: string | null
 ): Promise<void> {
   if (!config.approval || String(inviterId) === String(subject.id)) return
+  const validatedScope = validateScope(
+    scope,
+    () => new E_ADMISSION_INVALID_INPUT('Invalid admission scope')
+  )
   const { users } = kit
   await users.lock(trx, inviterId)
   const actor = await users.findById(inviterId, trx)
   if (!actor || String(actor.id) === String(subject.id)) return
   const { admitted } = await decide(actor, trx)
   if (!admitted) return
-  if ((await config.approval.authorize.decide(actor, subject.id, { trx })) !== true) return
+  if (
+    (await config.approval.authorize.decide(
+      actor,
+      subject.id,
+      authorizationContext(trx, validatedScope)
+    )) !== true
+  )
+    return
   await applyTransition(trx, subject, 'approve', { kind: 'user', id: actor.id })
 }
 
@@ -120,12 +138,16 @@ export async function approveFromInvitation(
  */
 export async function decideAdmission(
   deps: AdmissionCallDependencies,
-  input: AdmissionActorInput & { userId: UserId },
+  input: AdmissionActorInput & { userId: UserId; scope?: string | null },
   transition: AdmissionTransition
 ): Promise<AdmissionRecord> {
   const { actorId, verifyActorCredential } = captureActorCredential(input)
   const { userId } = input
   const { authorize } = requireApproval(deps.config)
+  const scope = validateScope(
+    input.scope,
+    () => new E_ADMISSION_INVALID_INPUT('Invalid admission scope')
+  )
   const { users } = deps.kit
   const operationId = randomUUID()
   return withAdmissionNotification(
@@ -141,7 +163,7 @@ export async function decideAdmission(
         ])
         for (const id of [...locks.keys()].sort()) await users.lock(trx, locks.get(id)!)
         await verifyActorCredential(trx)
-        const actor = await requireDecidingActor(deps, { actorId, userId }, authorize, trx)
+        const actor = await requireDecidingActor(deps, { actorId, userId, scope }, authorize, trx)
         const subject = await users.findById(userId, trx)
         if (!subject) throw new E_ADMISSION_USER_NOT_FOUND()
         if (String(actor.id) === String(subject.id)) throw new E_ADMISSION_FORBIDDEN()
@@ -164,7 +186,7 @@ export async function decideAdmission(
 /** Check the locked actor's authority for the requested ID before loading the subject. */
 async function requireDecidingActor(
   deps: AdmissionCallDependencies,
-  { actorId, userId }: { actorId: UserId; userId: UserId },
+  { actorId, userId, scope }: { actorId: UserId; userId: UserId; scope: string | null | undefined },
   authorize: AdmissionAuthorizeCallbacks,
   trx: Trx
 ): Promise<AccountUser> {
@@ -173,6 +195,7 @@ async function requireDecidingActor(
   if (String(actor.id) === String(userId)) throw new E_ADMISSION_FORBIDDEN()
   const { admitted } = await deps.decide(actor, trx)
   if (!admitted) throw new E_ADMISSION_FORBIDDEN()
-  if ((await authorize.decide(actor, userId, { trx })) !== true) throw new E_ADMISSION_FORBIDDEN()
+  if ((await authorize.decide(actor, userId, authorizationContext(trx, scope))) !== true)
+    throw new E_ADMISSION_FORBIDDEN()
   return actor
 }

@@ -90,6 +90,12 @@ class AdmissionUnknownActorException extends AdmissionException {
   static message = 'Unknown actor'
 }
 
+class AdmissionInvalidInputException extends AdmissionException {
+  static code = 'E_ADMISSION_INVALID_INPUT'
+  static status = 422
+  static message = 'Invalid admission input'
+}
+
 class AdmissionInvalidListQueryException extends AdmissionException {
   static code = 'E_ADMISSION_INVALID_LIST_QUERY'
   static status = 422
@@ -152,6 +158,8 @@ export const E_ADMISSION_FORBIDDEN = AdmissionForbiddenException
 export const E_ADMISSION_USER_NOT_FOUND = AdmissionUserNotFoundException
 /** The deciding or listing actor does not exist. */
 export const E_ADMISSION_UNKNOWN_ACTOR = AdmissionUnknownActorException
+/** A decision input such as `scope` is not valid. */
+export const E_ADMISSION_INVALID_INPUT = AdmissionInvalidInputException
 /** A listing filter, limit or cursor is not valid. */
 export const E_ADMISSION_INVALID_LIST_QUERY = AdmissionInvalidListQueryException
 /** The installation did not configure invitation evidence. */

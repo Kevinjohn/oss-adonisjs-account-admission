@@ -126,7 +126,8 @@ export default defineConfig({
   `admission:approve` when approval is enabled.
 - **Exceptions**: `E_ADMISSION_REQUIRED` (403, unmet rules), `E_ADMISSION_FORBIDDEN` (403, denied
   decision/list), `E_ADMISSION_USER_NOT_FOUND` (404, missing subject), `E_ADMISSION_UNKNOWN_ACTOR`
-  (422, missing actor), `E_ADMISSION_INVALID_LIST_QUERY` (422, invalid status, limit or cursor),
+  (422, missing actor), `E_ADMISSION_INVALID_INPUT` (422, invalid decision input such as `scope`),
+  `E_ADMISSION_INVALID_LIST_QUERY` (422, invalid status, limit, cursor or scope),
   `E_ADMISSION_INVALID_TRANSITION` (409, invalid state transition),
   `E_ADMISSION_INVITATION_ALREADY_RECORDED` (409, evidence already recorded),
   `E_ADMISSION_BOOTSTRAP_APPROVAL_CHANGED` (409, bootstrap approval replaced or cancelled), all

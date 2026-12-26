@@ -112,7 +112,7 @@ test.group('admission config', () => {
       )
   })
 
-  test('requires both approval callbacks', async ({ assert }) => {
+  test('requires both approval callbacks and validates optional filterList', async ({ assert }) => {
     await assert.rejects(
       () => resolve({ approval: { required: true } }),
       /approval\.authorize must be an object/
@@ -122,6 +122,16 @@ test.group('admission config', () => {
         () => resolve({ approval: { required: true, authorize } }),
         /must both be functions/
       )
+    await assert.rejects(
+      () =>
+        resolve({
+          approval: {
+            required: true,
+            authorize: { ...allowDecisions, filterList: 'all' as never },
+          },
+        }),
+      /approval\.authorize\.filterList must be a function/
+    )
   })
 
   test('accepts an event hook only as a function', async ({ assert }) => {

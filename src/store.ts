@@ -10,7 +10,12 @@ import type { Trx, UserId } from '@kevinjohn/adonisjs-account-kit/types'
 import { DateTime } from 'luxon'
 import { captureActorCredential } from './actor_credential.ts'
 import type { AdmissionCallDependencies } from './decisions.ts'
-import { readAdmissionEvidence, requireApproval } from './domain.ts'
+import {
+  authorizationContext,
+  readAdmissionEvidence,
+  requireApproval,
+  validateScope,
+} from './domain.ts'
 import {
   E_ADMISSION_FORBIDDEN,
   E_ADMISSION_INVALID_LIST_QUERY,
@@ -190,6 +195,49 @@ function whereDecided(query: ChainableContract): void {
     )
 }
 
+/** Freeze an isolated view of one admission record so `filterList` cannot mutate the original. */
+function freezeAdmissionView(record: AdmissionRecord): AdmissionRecord {
+  return Object.freeze({
+    ...record,
+    invitation: record.invitation ? Object.freeze({ ...record.invitation }) : null,
+    approval: record.approval ? Object.freeze({ ...record.approval }) : null,
+  })
+}
+
+/**
+ * Apply `filterList` to one batch and enforce strict subset, uniqueness and batch-order
+ * preservation so the callback can neither fabricate, duplicate nor mutate returned records.
+ */
+async function filterAdmissionBatch(
+  filterList: NonNullable<
+    NonNullable<AdmissionCallDependencies['config']['approval']>['authorize']['filterList']
+  >,
+  actor: Parameters<typeof filterList>[0],
+  items: AdmissionRecord[],
+  authContext: ReturnType<typeof authorizationContext>
+): Promise<AdmissionRecord[]> {
+  const views = items.map(freezeAdmissionView)
+  const indexByView = new Map<AdmissionRecord, number>(views.map((view, index) => [view, index]))
+  const filtered = await filterList(actor, Object.freeze(views), authContext)
+  if (!Array.isArray(filtered))
+    throw new RuntimeException('admission: approval.authorize.filterList must return an array')
+
+  const keptIndices = new Set<number>()
+  for (let i = 0; i < filtered.length; i++) {
+    if (!(i in filtered))
+      throw new RuntimeException(
+        'admission: approval.authorize.filterList must return a dense subset of the supplied records'
+      )
+    const originalIndex = indexByView.get(filtered[i])
+    if (originalIndex === undefined || keptIndices.has(originalIndex))
+      throw new RuntimeException(
+        'admission: approval.authorize.filterList must return unique records from the supplied batch'
+      )
+    keptIndices.add(originalIndex)
+  }
+  return items.filter((_, index) => keptIndices.has(index))
+}
+
 /**
  * Admission records ordered by creation, after `authorize.list` allows the actor. `pending` lists
  * people who asked and have no decision; omit `status` for every record. A page skips accounts the
@@ -210,6 +258,7 @@ export async function paginateAdmissions(
     status?: AdmissionApprovalStatus
     cursor?: string
     limit?: number
+    scope?: string | null
   }
 ): Promise<AdmissionPage> {
   const { actorId, verifyActorCredential } = captureActorCredential(input)
@@ -220,6 +269,10 @@ export async function paginateAdmissions(
     throw new E_ADMISSION_INVALID_LIST_QUERY('Invalid admission page limit')
   if (status !== undefined && !statuses.includes(status))
     throw new E_ADMISSION_INVALID_LIST_QUERY('Invalid admission status')
+  const scope = validateScope(
+    input.scope,
+    () => new E_ADMISSION_INVALID_LIST_QUERY('Invalid admission scope')
+  )
   const initialPosition = cursor === undefined ? null : decodeKeysetCursor(cursor)
   const { users } = deps.kit
   return new TransactionManager(deps.db).run(async (trx) => {
@@ -229,7 +282,8 @@ export async function paginateAdmissions(
     if (!actor) throw new E_ADMISSION_UNKNOWN_ACTOR()
     const { admitted } = await deps.decide(actor, trx)
     if (!admitted) throw new E_ADMISSION_FORBIDDEN()
-    if ((await authorize.list(actor, { trx })) !== true) throw new E_ADMISSION_FORBIDDEN()
+    const authContext = authorizationContext(trx, scope)
+    if ((await authorize.list(actor, authContext)) !== true) throw new E_ADMISSION_FORBIDDEN()
 
     // The cursor carries ISO 8601 UTC. Compare in the form this engine stores.
     let position: { createdAt: TimestampColumn; id: number } | null = initialPosition && {
@@ -255,11 +309,15 @@ export async function paginateAdmissions(
       }
 
       const rows = (await query) as UserBound[]
-      const items: AdmissionRecord[] = []
+      let items: AdmissionRecord[] = []
       for (const row of rows.slice(0, limit)) {
         const user = await users.findById(row.user_id, trx)
         // The account can be deleted between the two reads; it no longer has a record.
         if (user) items.push(toAdmissionRecord(row, user.email))
+      }
+      if (authorize.filterList && items.length > 0) {
+        const filterList = authorize.filterList.bind(authorize)
+        items = await filterAdmissionBatch(filterList, actor, items, authContext)
       }
       if (rows.length <= limit) return { items, nextCursor: null }
 

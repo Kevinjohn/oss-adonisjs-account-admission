@@ -128,8 +128,19 @@ export class AccountAdmission {
   }
 
   /** Record an inviter's approval inside Account Kit's acceptance transaction. */
-  [recordInviterApproval](user: AccountUser, trx: Trx, inviterId: UserId): Promise<void> {
-    return approveFromInvitation(AccountAdmission.#callDependencies(this), trx, user, inviterId)
+  [recordInviterApproval](
+    user: AccountUser,
+    trx: Trx,
+    inviterId: UserId,
+    scope?: string | null
+  ): Promise<void> {
+    return approveFromInvitation(
+      AccountAdmission.#callDependencies(this),
+      trx,
+      user,
+      inviterId,
+      scope
+    )
   }
 
   /**
@@ -315,7 +326,9 @@ export class AccountAdmission {
    *
    * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
    */
-  approve(input: AdmissionActorInput & { userId: UserId }): Promise<AdmissionRecord> {
+  approve(
+    input: AdmissionActorInput & { userId: UserId; scope?: string | null }
+  ): Promise<AdmissionRecord> {
     return decideAdmission(AccountAdmission.#callDependencies(this), input, 'approve')
   }
 
@@ -329,7 +342,9 @@ export class AccountAdmission {
    *
    * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
    */
-  reject(input: AdmissionActorInput & { userId: UserId }): Promise<AdmissionRecord> {
+  reject(
+    input: AdmissionActorInput & { userId: UserId; scope?: string | null }
+  ): Promise<AdmissionRecord> {
     return decideAdmission(AccountAdmission.#callDependencies(this), input, 'reject')
   }
 
@@ -344,7 +359,9 @@ export class AccountAdmission {
    *
    * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
    */
-  revoke(input: AdmissionActorInput & { userId: UserId }): Promise<AdmissionRecord> {
+  revoke(
+    input: AdmissionActorInput & { userId: UserId; scope?: string | null }
+  ): Promise<AdmissionRecord> {
     return decideAdmission(AccountAdmission.#callDependencies(this), input, 'revoke')
   }
 
@@ -352,9 +369,9 @@ export class AccountAdmission {
    * Admission records a page at a time, after `authorize.list` allows the locked actor.
    * A live credential is revalidated under the account lock. `status: 'pending'` lists only
    * accounts that asked for approval through `request` and have no decision yet. A page omits
-   * accounts the users adapter no longer finds, and one call reads a bounded number of rows, so a
-   * page can hold fewer items than `limit`, even none, while `nextCursor` is not null. Continue
-   * until it is null.
+   * accounts the users adapter no longer finds (and any records removed by `authorize.filterList`),
+   * and one call reads a bounded number of rows, so a page can hold fewer items than `limit`, even
+   * none, while `nextCursor` is not null. Continue until it is null.
    *
    * @example
    * ```ts
@@ -368,6 +385,7 @@ export class AccountAdmission {
       status?: AdmissionApprovalStatus
       cursor?: string
       limit?: number
+      scope?: string | null
     }
   ): Promise<AdmissionPage> {
     return paginateAdmissions(AccountAdmission.#callDependencies(this), input)

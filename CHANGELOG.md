@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Accept optional `scope?: string | null` on `approve`, `reject`, `revoke` and `list`, validating
+  it (`E_ADMISSION_INVALID_INPUT` on decisions, `E_ADMISSION_INVALID_LIST_QUERY` on `list`) and
+  forwarding it in a frozen `AuthorizationContext` (including `invitation.scope` during
+  `withInvitationEvidence({ approve: true })`).
+- Add optional `approval.authorize.filterList(actor, records, context)` for per-batch policy
+  filtering inside `list` transactions, enforcing strict subset, uniqueness, immutability and
+  batch-order invariants (note: account hydration remains sequential within each batch).
+
 ## 0.10.6 - 2026-12-24
 
 - Require Node.js 24.11.1 or later.

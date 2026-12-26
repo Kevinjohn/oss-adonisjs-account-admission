@@ -40,6 +40,7 @@
     "src/errors.ts:AdmissionForbiddenException",
     "src/errors.ts:AdmissionUserNotFoundException",
     "src/errors.ts:AdmissionUnknownActorException",
+    "src/errors.ts:AdmissionInvalidInputException",
     "src/errors.ts:AdmissionInvalidListQueryException",
     "src/errors.ts:AdmissionInvitationDisabledException",
     "src/errors.ts:AdmissionApprovalDisabledException",

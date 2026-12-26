@@ -2,6 +2,7 @@ import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { test } from '@japa/runner'
 import {
   E_ADMISSION_FORBIDDEN,
+  E_ADMISSION_INVALID_INPUT,
   E_ADMISSION_INVALID_TRANSITION,
   E_ADMISSION_POST_COMMIT,
   E_ADMISSION_UNKNOWN_ACTOR,
@@ -721,5 +722,77 @@ test.group('admission decisions', (group) => {
       'rejected'
     )
     assert.isFalse(await admission.isAdmitted(person.id))
+  })
+
+  test('forwards optional scope to authorize.decide and rejects invalid scopes before touching the database', async ({
+    assert,
+  }) => {
+    const actor = await owner()
+    const person = await insertUser(kit, { email: 'scoped-subject@example.test' })
+    const seen: Array<{ userId: UserId; scope: string | null | undefined; hasTrx: boolean }> = []
+    const { admission } = await makeAdmission(kit, {
+      approval: {
+        required: true,
+        authorize: {
+          list: async () => true,
+          decide: async (_actor, userId, context) => {
+            seen.push({ userId, scope: context?.scope, hasTrx: Boolean(context?.trx) })
+            return context?.scope !== 'denied'
+          },
+        },
+      },
+    })
+
+    for (const transition of transitions)
+      for (const badScope of ['', 'x'.repeat(256), 42 as unknown as string]) {
+        const failure = await admission[transition]({
+          credential: 'trusted',
+          actorId: actor.id,
+          userId: person.id,
+          scope: badScope,
+        }).catch((error: unknown) => error)
+        assert.instanceOf(failure, E_ADMISSION_INVALID_INPUT)
+        assert.include(failure as InstanceType<typeof E_ADMISSION_INVALID_INPUT>, {
+          code: 'E_ADMISSION_INVALID_INPUT',
+          status: 422,
+        })
+      }
+    assert.isEmpty(seen)
+
+    await assert.rejects(
+      () =>
+        admission.approve({
+          credential: 'trusted',
+          actorId: actor.id,
+          userId: person.id,
+          scope: 'denied',
+        }),
+      E_ADMISSION_FORBIDDEN
+    )
+    await admission.reject({
+      credential: 'trusted',
+      actorId: actor.id,
+      userId: person.id,
+      scope: 'team-a',
+    })
+    await admission.approve({
+      credential: 'trusted',
+      actorId: actor.id,
+      userId: person.id,
+      scope: null,
+    })
+    await admission.revoke({
+      credential: 'trusted',
+      actorId: actor.id,
+      userId: person.id,
+    })
+
+    assert.deepEqual(seen, [
+      { userId: person.id, scope: 'denied', hasTrx: true },
+      { userId: person.id, scope: 'team-a', hasTrx: true },
+      { userId: person.id, scope: null, hasTrx: true },
+      { userId: person.id, scope: undefined, hasTrx: true },
+    ])
+    assert.equal(await status(person), 'revoked')
   })
 })

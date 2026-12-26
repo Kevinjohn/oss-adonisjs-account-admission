@@ -112,7 +112,9 @@ To admit invited people without a second approval, use `withInvitationEvidence({
 or `withInvitationEvidence(next, { approve: true })`. Install the Admission provider so the hook
 can resolve the configured service. When approval is enabled and the account has no decision, the
 hook locks the inviter's account and checks every required admission rule. The account
-is approved if `approval.authorize.decide` also allows it. Existing decisions stay in place.
+is approved if `approval.authorize.decide` also allows it (receiving `invitation.scope` in
+`context.scope`; approval remains account-wide, and when several invitations for the same address
+are accepted in scope order, the first allowed inviter records the approval). Existing decisions stay in place.
 An invitation from an operator or a deleted inviter leaves the account waiting unless the
 invitation carries a waiting bootstrap approval.
 

@@ -41,7 +41,8 @@ interface InvitationAccepted {
  * per-user action withdraws the admission it grants; deleting the account is the per-user exit.
  *
  * With `{ approve: true }`, also approve an account without a decision when the locked inviter
- * meets admission requirements and the approval policy allows the decision. Account Kit already
+ * meets admission requirements and `authorize.decide` allows the decision (receiving
+ * `invitation.scope` in `context.scope`). Approval remains account-wide; Account Kit already
  * owns the acceptance and subject locks, so concurrent account changes can cause a PostgreSQL
  * deadlock; retry acceptance.
  *
@@ -86,7 +87,7 @@ export function withInvitationEvidence(
       // automatically, although the gate and operator decisions treat it as no decision.
       if (approve && invitation.inviterId !== null && !existing?.approval_status) {
         const admission = await app.container.make('admission')
-        await admission[recordInviterApproval](user, trx, invitation.inviterId)
+        await admission[recordInviterApproval](user, trx, invitation.inviterId, invitation.scope)
       }
       // After the inviter lock: an operator decision locks its subject before sweeping, so both
       // take a user row before the waiting rows and cannot deadlock on each other.
