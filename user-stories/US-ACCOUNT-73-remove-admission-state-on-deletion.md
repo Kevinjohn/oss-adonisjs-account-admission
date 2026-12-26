@@ -36,4 +36,4 @@ flowchart TD
   D -->|Callback fails| X
 ```
 
-**Code references:** [Admission cleanup hook](../src/hooks.ts), [admission table](../src/store.ts), [Account Kit deletion](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/v0.17.6/src/account_deletion.ts)
+**Code references:** [Admission cleanup hook](../src/hooks.ts), [admission table](../src/store.ts), [Account Kit deletion](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/v0.18.0/src/account_deletion.ts)

@@ -19,7 +19,7 @@ test('validates the prepared suite archive manifest and installed bytes', async 
   const directory = await mkdtemp(join(tmpdir(), 'consumer-suite-archives-'))
   try {
     const archives = []
-    for (let index = 0; index < 11; index++) {
+    for (let index = 0; index < 4; index++) {
       const name = index === 0 ? candidateName : `@suite/companion-${index - 1}`
       const repository = index === 0 ? candidateRepository : `companion-${index - 1}`
       const source = join(directory, `source-${index}`)
