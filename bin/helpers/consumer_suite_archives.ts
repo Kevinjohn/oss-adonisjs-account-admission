@@ -62,8 +62,8 @@ export async function readSuiteInputs(
   const parsed = JSON.parse(await readFile(archiveManifestPath, 'utf8')) as {
     archives?: SuiteArchive[]
   }
-  if (!Array.isArray(parsed.archives) || parsed.archives.length !== 11)
-    throw new Error('SUITE_ARCHIVES must contain all 11 archives')
+  if (!Array.isArray(parsed.archives) || !parsed.archives.length)
+    throw new Error('SUITE_ARCHIVES must list the suite archives')
   const names = new Set<string>()
   for (const archive of parsed.archives) {
     if (
