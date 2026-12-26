@@ -5,12 +5,18 @@ import {
   E_ADMISSION_INVALID_INPUT,
   E_ADMISSION_INVALID_TRANSITION,
   E_ADMISSION_POST_COMMIT,
+  E_ADMISSION_REQUIRED,
   E_ADMISSION_UNKNOWN_ACTOR,
   E_ADMISSION_USER_NOT_FOUND,
 } from '../src/errors.ts'
 import type { AdmissionActorInput, AdmissionNotification } from '../src/types.ts'
 import { createHash } from 'node:crypto'
-import type { AccountUser, Trx, UserId } from '@kevinjohn/adonisjs-account-kit/types'
+import type {
+  AccountUser,
+  CurrentAccountInput,
+  Trx,
+  UserId,
+} from '@kevinjohn/adonisjs-account-kit/types'
 import { accessTokenDefaults } from './helpers/access_tokens.ts'
 import { useAdmissionApp } from './helpers/admission_schema.ts'
 import { allowDecisions, makeAdmission, writeAdmissionRow } from './helpers/admission.ts'
@@ -641,6 +647,57 @@ test.group('admission decisions', (group) => {
       }
     }).timeout(10_000)
   }
+
+  test('a reset invalidates the magic-link session without lifting rejection on the new login', async ({
+    assert,
+  }) => {
+    const { account, admission, recorder } = await makeAdmission(kit, approvalOnly, {
+      enabled: ['magicLinkLogin', 'passwordReset'],
+      authentication: { strategy: 'session', guard: 'web' },
+      minRequestMs: 0,
+    })
+    const actor = await owner()
+    const person = await insertUser(kit, { email: 'person@example.test' })
+    await admission.reject({ credential: 'trusted', actorId: actor.id, userId: person.id })
+    const credentials: CurrentAccountInput[] = []
+    const guard = {
+      strategy: 'session' as const,
+      name: 'web',
+      establish: async (userId: UserId, revision: string | null) => {
+        credentials.push({ userId, revision })
+      },
+      terminate: async () => {},
+    }
+    const verifier = 'v'.repeat(43)
+    const request = { email: person.email, clientKey: 'client' }
+    await account.magicLink.request({
+      ...request,
+      clientChallenge: createHash('sha256').update(verifier).digest('base64url'),
+    })
+    const link = recorder.calls.find((call) => call.method === 'magicLinkProvision')
+    await account.magicLink.complete({ token: tokenFrom(link?.args[1]), verifier }, guard)
+    const expectRejected = async (input: CurrentAccountInput) => {
+      const error = await admission.require(input).catch((caught) => caught)
+      assert.instanceOf(error, E_ADMISSION_REQUIRED)
+      assert.equal(error.status, 403)
+      assert.equal(error.code, 'E_ADMISSION_REQUIRED')
+      assert.equal(error.decision.requirements.approval.status, 'rejected')
+    }
+    assert.lengthOf(credentials, 1)
+    await expectRejected(credentials[0])
+
+    await account.passwordReset.request(request)
+    const reset = recorder.calls.find((call) => call.method === 'passwordResetProvision')
+    const password = 'new-password123'
+    await account.passwordReset.reset({ token: tokenFrom(reset?.args[1]), password })
+    const stale = await admission.require(credentials[0]).catch((caught) => caught)
+    assert.equal(stale.code, 'E_ACCOUNT_KIT_INVALID_SESSION')
+    assert.equal(stale.status, 401)
+    await account.authentication.login({ ...request, password }, guard)
+    assert.lengthOf(credentials, 2)
+    await expectRejected(credentials[1])
+    assert.equal(await status(person), 'rejected')
+  })
 
   test('a rejection survives login, verification, magic link, social login and email change', async ({
     assert,

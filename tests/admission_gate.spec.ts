@@ -101,6 +101,63 @@ test.group('admission gate', (group) => {
     })
   }
 
+  test(
+    'a fixed-seed admission lifecycle gates an existing credential after each transition (seed {$self})'
+  )
+    .with([0x5eed_2026, 0x1bad_b002, 0xdec0_de01])
+    .run(async ({ assert }, seed) => {
+      const observed = new Set<string>()
+
+      let state = seed
+      const { admission } = await makeAdmission(kit, approvalOnly, {
+        authentication: strategies.session.authentication,
+      })
+      const actor = await insertUser(kit, { email: `approver-${seed}@example.test` })
+      await writeAdmissionRow(kit, actor.id, { approval: 'approved' })
+      const subjects = await Promise.all(
+        ['first', 'second', 'third'].map(async (name) => {
+          const person = await insertUser(kit, { email: `${name}-${seed}@example.test` })
+          return {
+            subject: { credential: 'trusted' as const, actorId: actor.id, userId: person.id },
+            input: await strategies.session.signIn(kit, person.id),
+            status: 'pending' as 'pending' | 'rejected' | 'approved' | 'revoked',
+          }
+        })
+      )
+      for (let step = 0; step < 15; step++) {
+        state = (Math.imul(state, 1_664_525) + 1_013_904_223) >>> 0
+        const target = subjects[(state >>> 16) % subjects.length]
+        if (target.status === 'approved') {
+          await admission.revoke(target.subject)
+          target.status = 'revoked'
+        } else if (target.status === 'pending' && (state & 1) === 1) {
+          await admission.reject(target.subject)
+          target.status = 'rejected'
+        } else {
+          await admission.approve(target.subject)
+          target.status = 'approved'
+        }
+        for (const { input, status } of subjects) {
+          const message = `seed ${seed}, step ${step}, user ${input.userId}`
+          const current = await admission.current(input)
+          observed.add(status)
+          assert.equal(current.decision.requirements.approval?.status, status, message)
+          if (status === 'approved') {
+            const admitted = await admission.require(input)
+            assert.equal(admitted.account.id, input.userId, message)
+            assert.isTrue(admitted.decision.admitted, message)
+          } else {
+            const error = await admission.require(input).catch((caught) => caught)
+            assert.instanceOf(error, E_ADMISSION_REQUIRED, message)
+            assert.equal(error.code, 'E_ADMISSION_REQUIRED', message)
+            assert.equal(error.status, 403, message)
+            assert.deepEqual(error.decision, current.decision, message)
+          }
+        }
+      }
+      assert.sameMembers([...observed], ['pending', 'rejected', 'approved', 'revoked'])
+    })
+
   test('refuses a credential whose account is gone with an Admission session error', async ({
     assert,
   }) => {
@@ -200,6 +257,53 @@ test.group('admission gate', (group) => {
   })
 
   for (const [strategy, { authentication, signIn }] of Object.entries(strategies)) {
+    test(`revocation after credential capture prevents a protected write (${strategy})`, async ({
+      assert,
+    }) => {
+      const { admission } = await makeAdmission(kit, approvalOnly, { authentication })
+      const actor = await insertUser(kit, { email: 'approver@example.test' })
+      const person = await insertUser(kit)
+      await writeAdmissionRow(kit, actor.id, { approval: 'approved' })
+      const subject = { credential: 'trusted' as const, actorId: actor.id, userId: person.id }
+      await admission.approve(subject)
+      const input = await signIn(kit, person.id)
+      await admission.require(input)
+      const captured = createBarrier('credential captured')
+      const revoked = createBarrier('revocation committed')
+      const handler = createAdmissionMiddleware({
+        guard: {
+          strategy: authentication.strategy,
+          name: authentication.guard,
+          current: async () => {
+            captured.signal()
+            await revoked.promise
+            return input
+          },
+        },
+      })
+      const user = () => kit.db.from('users').where('id', person.id)
+      const before = await user().first()
+      const request = handler.handle(contextFor(admission), async () => {
+        await user().update({ email: 'changed@example.test' })
+      })
+      captured.observe(request)
+      const revoke = async () => {
+        await captured.promise
+        try {
+          await admission.revoke(subject)
+        } finally {
+          revoked.signal()
+        }
+      }
+      const [error] = await Promise.all([request.catch((caught) => caught), revoke()])
+      if (!(error instanceof E_ADMISSION_REQUIRED))
+        throw new Error('Expected an admission refusal', { cause: error })
+      assert.equal(error.code, 'E_ADMISSION_REQUIRED')
+      assert.equal(error.status, 403)
+      assert.equal(error.decision.requirements.approval?.status, 'revoked')
+      assert.deepEqual(await user().first(), before)
+    })
+
     test(`middleware checks the guard and admission before next (${strategy})`, async ({
       assert,
     }) => {
