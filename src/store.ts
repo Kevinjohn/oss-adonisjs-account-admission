@@ -264,7 +264,6 @@ export async function paginateAdmissions(
   const { actorId, verifyActorCredential } = captureActorCredential(input)
   const { cursor, status, limit: requestedLimit } = input
   const { authorize } = requireApproval(deps.config)
-  const { list: authorizeList, filterList } = authorize
   const limit = requestedLimit ?? 25
   if (!Number.isInteger(limit) || limit < 1 || limit > 100)
     throw new E_ADMISSION_INVALID_LIST_QUERY('Invalid admission page limit')
@@ -284,7 +283,7 @@ export async function paginateAdmissions(
     const { admitted } = await deps.decide(actor, trx)
     if (!admitted) throw new E_ADMISSION_FORBIDDEN()
     const authContext = authorizationContext(trx, scope)
-    if ((await authorizeList(actor, authContext)) !== true) throw new E_ADMISSION_FORBIDDEN()
+    if ((await authorize.list(actor, authContext)) !== true) throw new E_ADMISSION_FORBIDDEN()
 
     // The cursor carries ISO 8601 UTC. Compare in the form this engine stores.
     let position: { createdAt: TimestampColumn; id: number } | null = initialPosition && {
@@ -316,7 +315,8 @@ export async function paginateAdmissions(
         // The account can be deleted between the two reads; it no longer has a record.
         if (user) items.push(toAdmissionRecord(row, user.email))
       }
-      if (filterList && items.length > 0) {
+      if (authorize.filterList && items.length > 0) {
+        const filterList = authorize.filterList.bind(authorize)
         items = await filterAdmissionBatch(filterList, actor, items, authContext)
       }
       if (rows.length <= limit) return { items, nextCursor: null }

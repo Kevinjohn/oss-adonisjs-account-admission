@@ -6,6 +6,7 @@ import {
   E_ADMISSION_INVALID_LIST_QUERY,
   E_ADMISSION_UNKNOWN_ACTOR,
 } from '../src/errors.ts'
+import type { AdmissionRecord } from '../src/types.ts'
 import { useAdmissionApp } from './helpers/admission_schema.ts'
 import { allowDecisions, makeAdmission, writeAdmissionRow } from './helpers/admission.ts'
 import { insertUser, makeUsersAdapter } from './helpers/fakes.ts'
@@ -505,6 +506,39 @@ test.group('admission listing', (group) => {
         { scope: null, hasTrx: true },
         { scope: undefined, hasTrx: true },
       ]
+    )
+  })
+
+  test('calls the approval policy as methods of the object the application supplied', async ({
+    assert,
+  }) => {
+    const { actor, people } = await seed()
+    class ApprovalPolicy {
+      readonly #visible = new Set<unknown>([people.pending.id])
+      async decide() {
+        return this.#visible.size > 0
+      }
+      async list() {
+        return this.decide()
+      }
+      async filterList(_actor: unknown, records: readonly AdmissionRecord[]) {
+        return records.filter((record) => this.#visible.has(record.userId))
+      }
+    }
+    const { admission } = await makeAdmission(kit, {
+      approval: { required: true, authorize: new ApprovalPolicy() },
+    })
+    const query = { credential: 'trusted', actorId: actor.id } as const
+    const page = await admission.list(query)
+    assert.deepEqual(
+      page.items.map((item) => item.userId),
+      [people.pending.id]
+    )
+    await admission.approve({ ...query, userId: people.pending.id })
+    const approved = await admission.list({ ...query, status: 'approved' })
+    assert.deepEqual(
+      approved.items.map((item) => item.userId),
+      [people.pending.id]
     )
   })
 
