@@ -117,6 +117,17 @@ if (process.env.TEST_BUILT_EXPORTS === '1')
       .parameter(0)
       .toEqualTypeOf<Types.AdmissionDecidedContext>()
     expectTypeOf<Types.AdmissionDecidedContext['trx']>().toEqualTypeOf<Trx>()
+    // The callback receives frozen objects, so assigning to them must not compile.
+    type Decided = Types.AdmissionDecidedContext
+    const assignToFrozen = (context: Decided, subject: Decided['subject']) => {
+      // @ts-expect-error The context is frozen.
+      context.subject = subject
+      // @ts-expect-error The record is frozen.
+      context.record.email = ''
+      // @ts-expect-error The approval in it is frozen too.
+      context.record.approval!.status = 'rejected'
+    }
+    expectTypeOf(assignToFrozen).toBeFunction()
     expectTypeOf<Parameters<Root.AccountAdmission['reject']>[0]>().not.toHaveProperty(
       'onApprovedTransaction'
     )

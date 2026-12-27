@@ -100,6 +100,8 @@ await admission.approve({
 - Admission owns `trx`: do not commit it or roll it back. Use no other connection and no remote side
   effects, because SQLite can retry a busy transaction and run the callback again. Send
   notifications from `onEvent`, which runs after the commit.
+- Do not wait for another approval or any other operation with its own transaction. Its failure
+  would reach the caller as this approval's.
 - Let database errors escape. Outside a savepoint, PostgreSQL cannot commit after a failed
   statement, so `approve` rejects even when the callback caught the error.
 - An approved account can still miss a domain or invitation requirement. When a membership depends
@@ -130,7 +132,8 @@ ask for no account lock before a call that names another account. The actor's lo
 because Admission took both in the package's own order and `grant` takes no further account lock.
 Accepting several invitations at once can lock an inviter after a scope, so
 an acceptance and an approval can still deadlock. PostgreSQL then aborts one of them with nothing
-saved: send it again.
+saved: send it again
+([issue #126](https://github.com/Kevinjohn/oss-adonisjs-account-admission/issues/126)).
 
 ### Transitions
 

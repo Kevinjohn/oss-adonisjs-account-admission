@@ -107,18 +107,21 @@ export type AdmissionActorInput = { actorId: UserId } & (
 )
 
 /** A decision written but not yet committed, as `approve` passes it to `onApprovedTransaction`. */
-export interface AdmissionDecidedContext extends AuthorizationContext {
+export interface AdmissionDecidedContext extends Readonly<AuthorizationContext> {
   /** The decision's transaction. Admission commits it or rolls it back. */
-  trx: Trx
+  readonly trx: Trx
   /** The admitted account that `authorize.decide` allowed to decide. */
-  actor: AccountUser
+  readonly actor: AccountUser
   /** The account the decision is about. */
-  subject: AccountUser
+  readonly subject: AccountUser
   /**
    * A frozen copy of the record as written in `trx`. An approved account can still miss another
    * requirement: `isAdmitted(subject.id, trx)` answers whether it is admitted.
    */
-  record: Readonly<AdmissionRecord>
+  readonly record: Readonly<Omit<AdmissionRecord, 'invitation' | 'approval'>> & {
+    readonly invitation: Readonly<AdmissionInvitationEvidence> | null
+    readonly approval: Readonly<NonNullable<AdmissionRecord['approval']>> | null
+  }
 }
 
 /** Restricts admission to confirmed addresses on these domains. */
