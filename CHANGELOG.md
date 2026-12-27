@@ -5,6 +5,10 @@
 - Accept `onApprovedTransaction` on `approve`: an awaited callback that receives
   `{ actor, subject, record, trx, scope }` and writes application rows, such as a company
   membership, in the approval's transaction. Throwing rolls back the approval.
+- Fix PostgreSQL deadlocks when an invitation is accepted with
+  `withInvitationEvidence({ approve: true })` while its inviter resends or revokes it, or approves
+  an account in a scope the acceptance has already locked. When the inviter's account is busy, the
+  approval is now made right after the acceptance commits.
 - Move the guides and generated API reference to Astro Starlight. The documentation build checks
   local links, assets and heading anchors in the downloadable site.
 

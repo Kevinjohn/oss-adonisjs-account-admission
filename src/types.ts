@@ -235,7 +235,8 @@ export interface AdmissionInvitationEvidenceOptions {
   /**
    * Also approve the account when it accepts the invitation and has no decision. The inviter
    * must meet every configured admission requirement and be allowed by `authorize.decide`.
-   * Approval is audited in the stored record as part of acceptance. Default `false`.
+   * Approval is audited in the stored record as part of acceptance, or right after it when
+   * another transaction holds the inviter's account. Default `false`.
    */
   approve?: boolean
 }

@@ -42,9 +42,9 @@ interface InvitationAccepted {
  *
  * With `{ approve: true }`, also approve an account without a decision when the locked inviter
  * meets admission requirements and `authorize.decide` allows the decision (receiving
- * `invitation.scope` in `context.scope`). Approval remains account-wide; Account Kit already
- * owns the acceptance and subject locks, so concurrent account changes can cause a PostgreSQL
- * deadlock; retry acceptance.
+ * `invitation.scope` in `context.scope`). Approval remains account-wide. On PostgreSQL, when
+ * another transaction holds the inviter's account, the approval is made in its own transaction
+ * right after the acceptance commits, so `next` does not see it yet.
  *
  * @example
  * ```ts
@@ -89,7 +89,7 @@ export function withInvitationEvidence(
         const admission = await app.container.make('admission')
         await admission[recordInviterApproval](user, trx, invitation.inviterId, invitation.scope)
       }
-      // After the inviter lock: an operator decision locks its subject before sweeping, so both
+      // After any inviter lock: an operator decision locks its subject before sweeping, so both
       // take a user row before the waiting rows and cannot deadlock on each other.
       await deleteStaleBootstrapApprovals(trx)
     }

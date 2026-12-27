@@ -6,12 +6,13 @@ import {
   E_ADMISSION_INVALID_TRANSITION,
   E_ADMISSION_USER_NOT_FOUND,
 } from '../src/errors.ts'
+import { withInvitationEvidence } from '../src/hooks.ts'
 import type { AdmissionDecidedContext, AdmissionNotification } from '../src/types.ts'
 import { createAdmissionTable } from './helpers/admission_migration.ts'
 import { useAdmissionApp } from './helpers/admission_schema.ts'
 import { allowDecisions, makeAdmission, writeAdmissionRow } from './helpers/admission.ts'
 import { locksRows } from './helpers/dialect.ts'
-import { insertUser } from './helpers/fakes.ts'
+import { insertUser, tokenFrom } from './helpers/fakes.ts'
 import { startWithBackendId, waitForDatabaseLockWait } from './helpers/lock_coordination.ts'
 
 const approvalOnly = { approval: { required: true as const, authorize: allowDecisions } }
@@ -332,4 +333,64 @@ test.group('approval transaction callback', (group) => {
     })
       .skip(!locksRows, 'SQLite serializes writers')
       .timeout(10_000)
+
+  test('accepting several invitations does not deadlock with an approval in one of their scopes', async ({
+    assert,
+  }) => {
+    await kit.db.table('teams').insert({ id: 'team-b' })
+    const transactions = new TransactionManager(kit.db)
+    const entered = Promise.withResolvers<void>()
+    const resume = Promise.withResolvers<void>()
+    const { account, recorder, admission } = await makeAdmission(kit, approvalOnly, {
+      onInvitationAccepted: withInvitationEvidence(
+        async (user, { scope }, trx) => {
+          await transactions.lockRow(trx, 'teams', scope!)
+          await trx.table('team_members').insert({ team_id: scope, user_id: user.id })
+          if (scope !== 'team-a') return
+          entered.resolve()
+          await resume.promise
+        },
+        { approve: true }
+      ),
+    })
+    // The first inviter cannot approve, so the second invitation needs its own inviter's lock
+    // while the acceptance already holds the first team.
+    const outsider = await insertUser(kit, { email: 'outsider@example.test' })
+    const owner = await approver()
+    const subject = await insertUser(kit, { email: 'subject@example.test' })
+    const invite = { email: 'new@example.test', role: 'member' }
+    await account.invitations.send({ ...invite, actorId: outsider.id, scope: 'team-a' })
+    await account.invitations.send({ ...invite, actorId: owner.id, scope: 'team-b' })
+    const token = tokenFrom(recorder.calls.at(-1)!.args[1])
+
+    const acceptance = startWithBackendId(kit, () =>
+      account.invitations.accept({ token, password: 'password123' })
+    )
+    let approval: ReturnType<typeof startWithBackendId<unknown>> | undefined
+    try {
+      const acceptanceId = await acceptance.backendId
+      await Promise.race([entered.promise, acceptance.operation])
+      approval = startWithBackendId(kit, () =>
+        admission.approve({
+          credential: 'trusted',
+          actorId: owner.id,
+          userId: subject.id,
+          scope: 'team-a',
+          onApprovedTransaction: grantInScope,
+        })
+      )
+      await waitForDatabaseLockWait(kit, assert, await approval.backendId, acceptanceId)
+      resume.resolve()
+      await Promise.all([acceptance.operation, approval.operation])
+    } finally {
+      resume.resolve()
+      await Promise.allSettled([acceptance.operation, approval?.operation])
+    }
+    const user = await acceptance.operation
+    assert.sameMembers(await members(), [subject.id, user.id, user.id])
+    const record = await admission.record(user.id)
+    assert.include(record?.approval, { status: 'approved', actorId: owner.id })
+  })
+    .skip(!locksRows, 'SQLite serializes writers')
+    .timeout(10_000)
 })
