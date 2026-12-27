@@ -5,7 +5,7 @@ import { processCLIArgs, configure, run } from '@japa/runner'
 
 processCLIArgs(process.argv.slice(2))
 configure({
-  filters: { tags: process.env.DB_CLIENT === 'pg' ? ['!@sqlite'] : [] },
+  filters: { tags: process.env.DB_CLIENT === 'pg' ? ['!@sqlite'] : ['!@pg'] },
   files: ['tests/**/*.spec.ts'],
   plugins: [assert(), expectTypeOf(), fileSystem()],
   timeout: 10_000,

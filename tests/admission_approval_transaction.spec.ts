@@ -249,7 +249,7 @@ test.group('approval transaction callback', (group) => {
     assert.deepEqual(await members(), [subject.id])
     assert.lengthOf(events, 1)
     assert.include(events[0], { userId: subject.id, decidedAt: record.approval?.decidedAt })
-  }).skip(locksRows, 'Account Kit retries SQLite busy errors')
+  }).tags(['@sqlite'])
 
   test('approvals and grants in one scope finish without a deadlock', async ({ assert }) => {
     const { admission } = await makeAdmission(kit, approvalOnly)
@@ -330,6 +330,6 @@ test.group('approval transaction callback', (group) => {
       }
       assert.sameMembers(await members(), [actor.id, subject.id])
     })
-      .skip(!locksRows, 'SQLite serializes writers')
+      .tags(['@pg'])
       .timeout(10_000)
 })
