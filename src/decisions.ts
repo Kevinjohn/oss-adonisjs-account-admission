@@ -176,7 +176,8 @@ export async function approveFromInvitation(
       const accepted = await users.findById(subject.id, ownTrx)
       if (!accepted) return
       // Another inviter or an approver may have decided since the acceptance.
-      if ((await readAdmissionRow(ownTrx, accepted.id))?.approval_status) return
+      const row = await readAdmissionRow(ownTrx, accepted.id)
+      if (row?.approval_status) return
       await approveAsInviter(deps, ownTrx, accepted, inviterId, validatedScope)
     })
   )
