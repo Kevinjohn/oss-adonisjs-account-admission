@@ -248,6 +248,7 @@ test.group('approval transaction callback', (group) => {
     assert.deepEqual(await admission.record(subject.id), record)
     assert.deepEqual(await members(), [subject.id])
     assert.lengthOf(events, 1)
+    assert.include(events[0], { userId: subject.id, decidedAt: record.approval?.decidedAt })
   }).skip(locksRows, 'Account Kit retries SQLite busy errors')
 
   test('approvals and grants in one scope finish without a deadlock', async ({ assert }) => {

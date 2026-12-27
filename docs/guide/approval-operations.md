@@ -94,8 +94,9 @@ await admission.approve({
 })
 ```
 
-- Throwing rolls back the approval and everything written through `trx`. `approve` rejects,
-  `onEvent` is not called, and the same approval can be sent again.
+- Throwing rolls back the approval and everything written through `trx`. Unless SQLite retries it as a
+  busy transaction, `approve` rejects, `onEvent` is not called, and the same approval can be sent
+  again.
 - Admission owns `trx`: do not commit it or roll it back. Use no other connection and no remote side
   effects, because SQLite can retry a busy transaction and run the callback again. Send
   notifications from `onEvent`, which runs after the commit.
@@ -125,7 +126,9 @@ lowercase).
 `memberships.grant` from `@kevinjohn/adonisjs-access-control` follows this order: it locks the
 subject, which Admission already holds, and then the scope. Its
 [transaction rules](https://github.com/Kevinjohn/oss-adonisjs-access-control/blob/main/docs/guide/memberships.md#transactions-and-locks)
-also apply. Accepting several invitations at once can lock an inviter after a scope, so
+ask for no account lock before a call that names another account. The actor's lock is safe here
+because Admission took both in the package's own order and `grant` takes no further account lock.
+Accepting several invitations at once can lock an inviter after a scope, so
 an acceptance and an approval can still deadlock. PostgreSQL then aborts one of them with nothing
 saved: send it again.
 
