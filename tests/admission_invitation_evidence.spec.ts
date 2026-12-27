@@ -194,6 +194,59 @@ test.group('admission invitation evidence', (group) => {
   })
 
   if (locksRows) {
+    for (const operation of ['resend', 'revoke'] as const)
+      test(`accepting an invitation during its ${operation} approves without a deadlock`, async ({
+        assert,
+      }) => {
+        const evidence = withInvitationEvidence({ approve: true })
+        const entered = Promise.withResolvers<void>()
+        const resume = Promise.withResolvers<void>()
+        const { account, recorder, admission } = await makeAdmission(
+          kit,
+          { ...invitationOnly, approval: { required: true, authorize: allowDecisions } },
+          {
+            onInvitationAccepted: async (...accepted) => {
+              entered.resolve()
+              await resume.promise
+              await evidence(...accepted)
+            },
+          }
+        )
+        const actor = await createActor()
+        await writeAdmissionRow(kit, actor.id, { invited: true, approval: 'approved' })
+        const { invitation, token } = await issue(account, recorder, actor.id, 'new@example.test')
+        const acceptance = startWithBackendId(kit, () =>
+          account.invitations.accept({ token, password: 'password123' })
+        )
+        let change: ReturnType<typeof startWithBackendId<unknown>> | undefined
+        try {
+          const acceptanceId = await acceptance.backendId
+          await Promise.race([entered.promise, acceptance.operation])
+          // Waits for the inviter, whom the acceptance locked before it consumed the invitation.
+          change = startWithBackendId<unknown>(kit, () =>
+            account.invitations[operation]({ actorId: actor.id, invitationId: invitation.id })
+          )
+          await waitForDatabaseLockWait(kit, assert, await change.backendId, acceptanceId)
+          resume.resolve()
+          const [accepted, changed] = await Promise.allSettled([
+            acceptance.operation,
+            change.operation,
+          ])
+          assert.equal(accepted.status, 'fulfilled')
+          assert.propertyVal(
+            (changed as PromiseRejectedResult).reason,
+            'code',
+            'E_ACCOUNT_KIT_INVITATION_NOT_FOUND'
+          )
+        } finally {
+          resume.resolve()
+          await Promise.allSettled([acceptance.operation, change?.operation])
+        }
+        const user = await acceptance.operation
+        const record = await admission.record(user.id)
+        assert.include(record?.approval, { status: 'approved', actorId: actor.id })
+      }).timeout(10_000)
+
     test('a waiting acceptance reads the inviter after an in-flight revocation commits', async ({
       assert,
     }) => {
