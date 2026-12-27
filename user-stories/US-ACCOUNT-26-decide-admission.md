@@ -14,9 +14,11 @@ As an admitted approver, I want to approve another account so that it can meet t
 
 - For a live Account Kit session, capture the guard input and verify it on the decision's transaction. A stale credential raises `E_ACCOUNT_KIT_INVALID_SESSION` before Admission evaluates the authorization policy.
 
+- An optional `onApprovedTransaction` runs in the decision's transaction, after the approval is written and before it commits. It is not called for a refused approval. Throwing rolls back the approval and skips the observer.
+
 See [shared inputs, transitions and error boundaries](REFERENCE.md#approval-transitions-and-observers).
 
-**Coverage:** [Admission decision tests](../tests/admission_decisions.spec.ts), [Live Account Kit credential tests](../tests/admission_current_credential.spec.ts)
+**Coverage:** [Admission decision tests](../tests/admission_decisions.spec.ts), [Approval transaction tests](../tests/admission_approval_transaction.spec.ts), [Live Account Kit credential tests](../tests/admission_current_credential.spec.ts)
 
 ## User flow
 
@@ -50,7 +52,9 @@ flowchart TD
   G -->|Same account| X
   G --> H["applyTransition checks current state and writes approved"]
   H -->|Invalid transition| Y["Throw E_ADMISSION_INVALID_TRANSITION"]
-  H --> I["withAdmissionNotification offers admission.approved to onEvent after commit"]
+  H --> T["Await onApprovedTransaction when supplied"]
+  T -->|Callback throws| R["Roll back and propagate the error"]
+  T --> I["withAdmissionNotification offers admission.approved to onEvent after commit"]
   I --> J["Return the updated record"]
   I -->|Observer or committed cleanup fails| Z["Throw E_ADMISSION_POST_COMMIT"]
 ```

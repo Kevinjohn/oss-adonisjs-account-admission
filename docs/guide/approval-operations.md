@@ -74,6 +74,67 @@ callback that returns `null` or a different user ID. Trusted server-side callers
 `{ actorId, credential: 'trusted' }` when they guarantee the credential stays valid throughout
 the operation. Admission still acquires its account locks and runs the authorization policy.
 
+### Write application rows with an approval
+
+Pass `onApprovedTransaction` to `approve` when the application must save something together with the
+approval, such as a membership in the chosen company. Admission awaits it after `authorize.decide`
+allowed the decision and the approval was written, and before the commit. The callback receives
+`{ actor, subject, record, trx, scope }`: both accounts, the approved record, the decision's
+transaction and the `scope` passed to `approve` (omitted when the caller passed none).
+
+```ts
+await admission.approve({
+  ...actor,
+  userId,
+  scope: companyId,
+  onApprovedTransaction: async ({ actor, subject, trx }) => {
+    await memberships.grant({ scopeId: companyId, userId: subject.id, role: 'member', trx })
+    await audit.record({ actorId: actor.id, companyId, userId: subject.id }, trx)
+  },
+})
+```
+
+- Throwing rolls back the approval and everything written through `trx`. Unless SQLite retries it as a
+  busy transaction, `approve` rejects, `onEvent` is not called, and the same approval can be sent
+  again.
+- Admission owns `trx`: do not commit it or roll it back. Use no other connection and no remote side
+  effects, because SQLite can retry a busy transaction and run the callback again. Send
+  notifications from `onEvent`, which runs after the commit.
+- Do not wait for another approval or any other operation with its own transaction. Its failure
+  would reach the caller as this approval's.
+- Let database errors escape. Outside a savepoint, PostgreSQL cannot commit after a failed
+  statement, so `approve` rejects even when the callback caught the error.
+- An approved account can still miss a domain or invitation requirement. When a membership depends
+  on admission, check `await admission.isAdmitted(subject.id, trx)` first.
+
+Only `approve` accepts the callback. `reject`, `revoke` and the trusted shell commands do not run
+it. When an account accepts an invitation, use the `next` callback of
+[`withInvitationEvidence`](rules-and-routes.md#record-evidence-and-clean-up-on-deletion) instead. It
+runs on every acceptance, including one that approves nobody.
+
+#### Lock order
+
+On PostgreSQL, transactions that lock the same rows in different orders can deadlock. Admission
+holds the actor's and the subject's account rows when the callback runs. It locked them in ascending
+order of the string form of the IDs it was given, so pass IDs as they are stored (a UUID in
+lowercase).
+
+- In the callback, lock no other account. Lock scope rows after that, in ascending order.
+- Do not lock scope rows in `current` or `authorize.decide`, which run before the approval is
+  written.
+- To remove application rows when an account is deleted, pass that callback to
+  `withAdmissionCleanup(next)`, so deletion also reaches admission rows before scope rows.
+
+`memberships.grant` from `@kevinjohn/adonisjs-access-control` follows this order: it locks the
+subject, which Admission already holds, and then the scope. Its
+[transaction rules](https://github.com/Kevinjohn/oss-adonisjs-access-control/blob/main/docs/guide/memberships.md#transactions-and-locks)
+ask for no account lock before a call that names another account. The actor's lock is safe here
+because Admission took both in the package's own order and `grant` takes no further account lock.
+Accepting several invitations at once can lock an inviter after a scope, so
+an acceptance and an approval can still deadlock. PostgreSQL then aborts one of them with nothing
+saved: send it again
+([issue #126](https://github.com/Kevinjohn/oss-adonisjs-account-admission/issues/126)).
+
 ### Transitions
 
 Revoking approval affects later admission checks and preserves the account's existing credentials.
