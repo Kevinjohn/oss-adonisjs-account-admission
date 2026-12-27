@@ -130,10 +130,11 @@ subject, which Admission already holds, and then the scope. Its
 [transaction rules](https://github.com/Kevinjohn/oss-adonisjs-access-control/blob/main/docs/guide/memberships.md#transactions-and-locks)
 ask for no account lock before a call that names another account. The actor's lock is safe here
 because Admission took both in the package's own order and `grant` takes no further account lock.
-Accepting several invitations at once can lock an inviter after a scope, so
-an acceptance and an approval can still deadlock. PostgreSQL then aborts one of them with nothing
-saved: send it again
-([issue #126](https://github.com/Kevinjohn/oss-adonisjs-account-admission/issues/126)).
+
+Accepting invitations follows it too: Account Kit locks the inviters it finds before any scope.
+Someone who first invites the address while the acceptance runs may not be among them, so that
+acceptance and an approval can still deadlock. PostgreSQL then aborts one of them with nothing
+saved: send it again.
 
 ### Transitions
 

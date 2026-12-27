@@ -2,11 +2,25 @@
 
 ## Unreleased
 
+## 0.12.0 - 2026-12-27
+
+### Added
+
 - Accept `onApprovedTransaction` on `approve`: an awaited callback that receives
   `{ actor, subject, record, trx, scope }` and writes application rows, such as a company
   membership, in the approval's transaction. Throwing rolls back the approval.
+
+### Changed
+
+- Require Account Kit 0.18.1 exactly. Upgrade both packages together.
 - Move the guides and generated API reference to Astro Starlight. The documentation build checks
   local links, assets and heading anchors in the downloadable site.
+
+### Fixed
+
+- Accepting an invitation with `withInvitationEvidence({ approve: true })` no longer deadlocks on
+  PostgreSQL with its inviter resending or revoking it, or with an approval in one of its scopes.
+  Someone who first invites the address while the acceptance runs can still cause a deadlock.
 
 ## 0.11.0 - 2026-12-26
 

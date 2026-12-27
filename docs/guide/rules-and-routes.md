@@ -120,8 +120,9 @@ invitation carries a waiting bootstrap approval.
 
 The inviter's ID, actor kind and decision time are recorded in the acceptance transaction.
 Account Kit supplies the post-commit invitation notification. Use the admission record to inspect
-the approval. On PostgreSQL, concurrent changes may deadlock when acceptance needs the
-inviter's user lock. Retry acceptance if the database aborts it.
+the approval. Account Kit locks the inviters it finds before it consumes the invitations. On
+PostgreSQL, acceptance can still deadlock with someone who first invites the address while it runs.
+Retry acceptance if the database aborts it.
 
 Both helpers come from `@kevinjohn/adonisjs-account-admission` and accept an optional existing
 callback. The helper does its work before that callback, using the same `trx`. Compose the

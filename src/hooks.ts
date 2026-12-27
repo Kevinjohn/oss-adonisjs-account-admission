@@ -42,9 +42,10 @@ interface InvitationAccepted {
  *
  * With `{ approve: true }`, also approve an account without a decision when the locked inviter
  * meets admission requirements and `authorize.decide` allows the decision (receiving
- * `invitation.scope` in `context.scope`). Approval remains account-wide; Account Kit already
- * owns the acceptance and subject locks, so concurrent account changes can cause a PostgreSQL
- * deadlock; retry acceptance.
+ * `invitation.scope` in `context.scope`). Approval remains account-wide. Account Kit locks the
+ * inviters it finds before it consumes the invitations. Someone who first invites the address while
+ * the acceptance runs may not be among them, and PostgreSQL can then abort the acceptance with a
+ * deadlock; retry it.
  *
  * @example
  * ```ts
