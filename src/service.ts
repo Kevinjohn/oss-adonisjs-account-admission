@@ -46,7 +46,7 @@ import {
 import type {
   AdmissionActorInput,
   AdmissionApprovalStatus,
-  AdmissionApprovedContext,
+  AdmissionDecidedContext,
   AdmissionDecision,
   AdmissionDependencies,
   AdmissionGuard,
@@ -337,7 +337,7 @@ export class AccountAdmission {
        * remote side effects: it may run again when SQLite retries a busy transaction. Throwing
        * rolls back the approval.
        */
-      onApprovedTransaction?: (context: AdmissionApprovedContext) => Promise<void>
+      onApprovedTransaction?: (context: AdmissionDecidedContext) => Promise<void>
     }
   ): Promise<AdmissionRecord> {
     return decideAdmission(

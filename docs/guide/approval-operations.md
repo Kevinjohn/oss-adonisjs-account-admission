@@ -94,21 +94,40 @@ await admission.approve({
 })
 ```
 
-- Throwing rolls back the approval and everything written through `trx`. `approve` rejects with that
-  error, `onEvent` is not called, and the same approval can be sent again.
-- Use only `trx`, and no remote side effects: SQLite can retry a busy transaction and run the
-  callback again. Send notifications from `onEvent`, which runs after the commit.
-- Let database errors escape. PostgreSQL cannot commit after a failed statement, so `approve` rejects
-  even when the callback caught the error.
-- Admission already holds the actor's and the subject's account locks, taken in ascending order of
-  the string form of their IDs. Lock no other account, then lock scope rows in ascending order. This
-  is the order `@kevinjohn/adonisjs-access-control` uses, so its `memberships.grant` can run here.
-- To remove application rows when an account is deleted, pass that callback to
-  `withAdmissionCleanup(next)`, so both transactions reach admission rows before scope rows.
+- Throwing rolls back the approval and everything written through `trx`. `approve` rejects,
+  `onEvent` is not called, and the same approval can be sent again.
+- Admission owns `trx`: do not commit it or roll it back. Use no other connection and no remote side
+  effects, because SQLite can retry a busy transaction and run the callback again. Send
+  notifications from `onEvent`, which runs after the commit.
+- Let database errors escape. Outside a savepoint, PostgreSQL cannot commit after a failed
+  statement, so `approve` rejects even when the callback caught the error.
+- An approved account can still miss a domain or invitation requirement. When a membership depends
+  on admission, check `await admission.isAdmitted(subject.id, trx)` first.
 
-Only `approve` accepts the callback. `reject`, `revoke` and the trusted shell commands do not run it.
-An approval made by accepting an invitation has its own transaction callback: the `next` argument of
-[`withInvitationEvidence`](rules-and-routes.md#record-evidence-and-clean-up-on-deletion).
+Only `approve` accepts the callback. `reject`, `revoke` and the trusted shell commands do not run
+it. When an account accepts an invitation, use the `next` callback of
+[`withInvitationEvidence`](rules-and-routes.md#record-evidence-and-clean-up-on-deletion) instead. It
+runs on every acceptance, including one that approves nobody.
+
+#### Lock order
+
+On PostgreSQL, transactions that lock the same rows in different orders can deadlock. Admission
+holds the actor's and the subject's account rows when the callback runs. It locked them in ascending
+order of the string form of the IDs it was given, so pass IDs as they are stored (a UUID in
+lowercase).
+
+- In the callback, lock no other account. Lock scope rows after that, in ascending order.
+- Do not lock scope rows in `current` or `authorize.decide`, which run before the approval is
+  written.
+- To remove application rows when an account is deleted, pass that callback to
+  `withAdmissionCleanup(next)`, so deletion also reaches admission rows before scope rows.
+
+`memberships.grant` from `@kevinjohn/adonisjs-access-control` follows this order: it locks the
+subject, which Admission already holds, and then the scope. Its
+[transaction rules](https://github.com/Kevinjohn/oss-adonisjs-access-control/blob/main/docs/guide/memberships.md#transactions-and-locks)
+also apply. Accepting several invitations at once can lock an inviter after a scope, so
+an acceptance and an approval can still deadlock. PostgreSQL then aborts one of them with nothing
+saved: send it again.
 
 ### Transitions
 

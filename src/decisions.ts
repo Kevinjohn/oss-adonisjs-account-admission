@@ -17,11 +17,16 @@ import {
   E_ADMISSION_USER_NOT_FOUND,
 } from './errors.ts'
 import { withAdmissionNotification } from './notifications.ts'
-import { readAdmissionRow, toAdmissionRecord, upsertAdmissionRow } from './store.ts'
+import {
+  freezeAdmissionView,
+  readAdmissionRow,
+  toAdmissionRecord,
+  upsertAdmissionRow,
+} from './store.ts'
 import type {
   AdmissionActorInput,
   AdmissionApprovalStatus,
-  AdmissionApprovedContext,
+  AdmissionDecidedContext,
   AdmissionAuthorizeCallbacks,
   AdmissionDecision,
   AdmissionDependencies,
@@ -142,7 +147,7 @@ export async function decideAdmission(
   deps: AdmissionCallDependencies,
   input: AdmissionActorInput & { userId: UserId; scope?: string | null },
   transition: AdmissionTransition,
-  onDecidedTransaction?: (context: AdmissionApprovedContext) => Promise<void>
+  onDecidedTransaction?: (context: AdmissionDecidedContext) => Promise<void>
 ): Promise<AdmissionRecord> {
   const { actorId, verifyActorCredential } = captureActorCredential(input)
   const { userId } = input
@@ -177,7 +182,12 @@ export async function decideAdmission(
         if (onDecidedTransaction) {
           await onDecidedTransaction.call(
             input,
-            Object.freeze({ ...authorizationContext(trx, scope), actor, subject, record })
+            Object.freeze({
+              ...authorizationContext(trx, scope),
+              actor,
+              subject,
+              record: freezeAdmissionView(record),
+            })
           )
           // PostgreSQL commits a transaction with a failed statement as a rollback, without an
           // error. Query once more so a failure the callback hid is thrown instead of reported as

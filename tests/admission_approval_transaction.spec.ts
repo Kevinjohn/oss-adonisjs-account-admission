@@ -6,7 +6,7 @@ import {
   E_ADMISSION_INVALID_TRANSITION,
   E_ADMISSION_USER_NOT_FOUND,
 } from '../src/errors.ts'
-import type { AdmissionApprovedContext, AdmissionNotification } from '../src/types.ts'
+import type { AdmissionDecidedContext, AdmissionNotification } from '../src/types.ts'
 import { createAdmissionTable } from './helpers/admission_migration.ts'
 import { useAdmissionApp } from './helpers/admission_schema.ts'
 import { allowDecisions, makeAdmission, writeAdmissionRow } from './helpers/admission.ts'
@@ -59,7 +59,7 @@ test.group('approval transaction callback', (group) => {
     await transactions.lockRow(trx, 'teams', teamId)
     await trx.table('team_members').insert({ team_id: teamId, user_id: memberId })
   }
-  const grantInScope = ({ trx, actor, subject, scope }: AdmissionApprovedContext) =>
+  const grantInScope = ({ trx, actor, subject, scope }: AdmissionDecidedContext) =>
     grantMembership(trx, {
       userIds: [actor.id, subject.id],
       teamId: scope!,
@@ -73,7 +73,7 @@ test.group('approval transaction callback', (group) => {
     const actor = await approver()
     const subject = await insertUser(kit, { email: 'subject@example.test' })
     let policyTrx: Trx | undefined
-    let seen: AdmissionApprovedContext | undefined
+    let seen: AdmissionDecidedContext | undefined
     const { admission } = await makeAdmission(kit, {
       approval: {
         required: true,
@@ -108,6 +108,9 @@ test.group('approval transaction callback', (group) => {
     assert.deepEqual(order, ['authorize', 'callback', 'event'])
     assert.strictEqual(seen?.trx, policyTrx)
     assert.isFrozen(seen)
+    // The callback cannot change what is returned and notified.
+    assert.isFrozen(seen?.record)
+    assert.isFrozen(seen?.record.approval)
     assert.equal(seen?.scope, 'team-a')
     assert.equal(seen?.actor.id, actor.id)
     assert.equal(seen?.subject.email, 'subject@example.test')
@@ -164,8 +167,9 @@ test.group('approval transaction callback', (group) => {
     })
     const actor = await approver()
     const subject = await insertUser(kit, { email: 'subject@example.test' })
+    let hidden: unknown
 
-    const outcome = await admission
+    const error = await admission
       .approve({
         credential: 'trusted',
         actorId: actor.id,
@@ -174,18 +178,23 @@ test.group('approval transaction callback', (group) => {
           await trx
             .table('team_members')
             .insert({ team_id: null, user_id: subject.id })
-            .catch(() => {})
+            .catch((caught: unknown) => {
+              hidden = caught
+            })
         },
       })
       .then(
-        () => 'approved',
-        () => 'failed'
+        () => null,
+        (caught: unknown) => caught
       )
 
-    // PostgreSQL turns the commit of a failed transaction into a rollback; SQLite keeps the approval.
-    assert.equal(outcome, locksRows ? 'failed' : 'approved')
-    assert.equal(await admission.isAdmitted(subject.id), outcome === 'approved')
-    assert.lengthOf(events, outcome === 'approved' ? 1 : 0)
+    assert.instanceOf(hidden, Error)
+    // 25P02: PostgreSQL refuses every statement after a failed one. SQLite undoes only that
+    // statement and keeps the approval.
+    if (locksRows) assert.propertyVal(error, 'code', '25P02')
+    else assert.isNull(error)
+    assert.equal(await admission.isAdmitted(subject.id), !locksRows)
+    assert.lengthOf(events, locksRows ? 0 : 1)
   })
 
   test('is not called when the approval is refused', async ({ assert }) => {
@@ -223,7 +232,7 @@ test.group('approval transaction callback', (group) => {
     const subject = await insertUser(kit, { email: 'subject@example.test' })
     let attempts = 0
 
-    await admission.approve({
+    const record = await admission.approve({
       credential: 'trusted',
       actorId: actor.id,
       userId: subject.id,
@@ -236,6 +245,7 @@ test.group('approval transaction callback', (group) => {
     })
 
     assert.equal(attempts, 2)
+    assert.deepEqual(await admission.record(subject.id), record)
     assert.deepEqual(await members(), [subject.id])
     assert.lengthOf(events, 1)
   }).skip(locksRows, 'Account Kit retries SQLite busy errors')
@@ -268,49 +278,57 @@ test.group('approval transaction callback', (group) => {
     )
   })
 
-  test('a membership change for the same accounts waits for the approval', async ({ assert }) => {
-    const { admission } = await makeAdmission(kit, approvalOnly)
-    const actor = await approver()
-    const subject = await insertUser(kit, { email: 'subject@example.test' })
-    const entered = Promise.withResolvers<void>()
-    const resume = Promise.withResolvers<void>()
+  for (const [actorIndex, subjectIndex] of [
+    [8, 9],
+    [9, 8],
+  ])
+    test(`account ${actorIndex + 1} approving account ${subjectIndex + 1} does not deadlock with a membership change`, async ({
+      assert,
+    }) => {
+      const { admission } = await makeAdmission(kit, approvalOnly)
+      const accounts: AccountUser[] = []
+      for (let index = 0; index < 10; index++)
+        accounts.push(await approver(`account-${index}@example.test`))
+      const actor = accounts[actorIndex]
+      const subject = accounts[subjectIndex]
+      // Ids 9 and 10 sort differently as numbers and as strings.
+      assert.sameMembers([actor.id, subject.id], [9, 10])
+      await writeAdmissionRow(kit, subject.id, {})
+      const transactions = new TransactionManager(kit.db)
+      const entered = Promise.withResolvers<void>()
+      const resume = Promise.withResolvers<void>()
 
-    const approval = startWithBackendId(kit, () =>
-      admission.approve({
-        credential: 'trusted',
-        actorId: actor.id,
-        userId: subject.id,
-        scope: 'team-a',
-        onApprovedTransaction: async (context) => {
+      // Holds the first account of the documented order, then takes the second and the team.
+      const change = startWithBackendId(kit, () =>
+        transactions.run(async (trx) => {
+          await transactions.lockRow(trx, 'users', 10)
           entered.resolve()
           await resume.promise
-          await grantInScope(context)
-        },
-      })
-    )
-    let change: ReturnType<typeof startWithBackendId<void>> | undefined
-    try {
-      const approvalId = await approval.backendId
-      await Promise.race([entered.promise, approval.operation])
-      change = startWithBackendId(kit, () =>
-        new TransactionManager(kit.db).run((trx) =>
-          grantMembership(trx, {
-            userIds: [subject.id, actor.id],
-            teamId: 'team-a',
-            memberId: actor.id,
+          await grantMembership(trx, { userIds: [9, 10], teamId: 'team-a', memberId: actor.id })
+        })
+      )
+      let approval: ReturnType<typeof startWithBackendId<unknown>> | undefined
+      try {
+        const changeId = await change.backendId
+        await Promise.race([entered.promise, change.operation])
+        approval = startWithBackendId(kit, () =>
+          admission.approve({
+            credential: 'trusted',
+            actorId: actor.id,
+            userId: subject.id,
+            scope: 'team-a',
+            onApprovedTransaction: grantInScope,
           })
         )
-      )
-      // The rival holds no team row while it waits, so the approval can still take it.
-      await waitForDatabaseLockWait(kit, assert, await change.backendId, approvalId)
-      resume.resolve()
-      await Promise.all([approval.operation, change.operation])
-    } finally {
-      resume.resolve()
-      await Promise.allSettled([approval.operation, change?.operation])
-    }
-    assert.sameMembers(await members(), [actor.id, subject.id])
-  })
-    .skip(!locksRows, 'SQLite serializes writers')
-    .timeout(10_000)
+        await waitForDatabaseLockWait(kit, assert, await approval.backendId, changeId)
+        resume.resolve()
+        await Promise.all([change.operation, approval.operation])
+      } finally {
+        resume.resolve()
+        await Promise.allSettled([change.operation, approval?.operation])
+      }
+      assert.sameMembers(await members(), [actor.id, subject.id])
+    })
+      .skip(!locksRows, 'SQLite serializes writers')
+      .timeout(10_000)
 })

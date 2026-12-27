@@ -106,19 +106,19 @@ export type AdmissionActorInput = { actorId: UserId } & (
     }
 )
 
-/**
- * What `approve` passes to `onApprovedTransaction`: the policy's `trx` and `scope` with the
- * accounts and record the approval was made from.
- */
-export interface AdmissionApprovedContext extends AuthorizationContext {
+/** A decision written but not yet committed, as `approve` passes it to `onApprovedTransaction`. */
+export interface AdmissionDecidedContext extends AuthorizationContext {
   /** The decision's transaction. Admission commits it or rolls it back. */
   trx: Trx
-  /** The admitted approver that `authorize.decide` allowed. */
+  /** The admitted account that `authorize.decide` allowed to decide. */
   actor: AccountUser
-  /** The approved account. */
+  /** The account the decision is about. */
   subject: AccountUser
-  /** The approved record as written in `trx`. */
-  record: AdmissionRecord
+  /**
+   * A frozen copy of the record as written in `trx`. An approved account can still miss another
+   * requirement: `isAdmitted(subject.id, trx)` answers whether it is admitted.
+   */
+  record: Readonly<AdmissionRecord>
 }
 
 /** Restricts admission to confirmed addresses on these domains. */

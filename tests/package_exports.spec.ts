@@ -112,6 +112,14 @@ if (process.env.TEST_BUILT_EXPORTS === '1')
       credential: 'trusted'
       current: NonNullable<Types.AdmissionActorInput['current']>
     }>().not.toMatchTypeOf<Types.AdmissionActorInput>()
+    type ApproveInput = Parameters<Root.AccountAdmission['approve']>[0]
+    expectTypeOf<NonNullable<ApproveInput['onApprovedTransaction']>>()
+      .parameter(0)
+      .toEqualTypeOf<Types.AdmissionDecidedContext>()
+    expectTypeOf<Types.AdmissionDecidedContext['trx']>().toEqualTypeOf<Trx>()
+    expectTypeOf<Parameters<Root.AccountAdmission['reject']>[0]>().not.toHaveProperty(
+      'onApprovedTransaction'
+    )
     expectTypeOf<Types.AdmissionCommandName>().toEqualTypeOf<AdmissionCommandName>()
     expectTypeOf<DefineCommands.AdmissionCommandName>().toEqualTypeOf<AdmissionCommandName>()
     expectTypeOf<Parameters<typeof DefineCommands.defineCommands>[0]>().toEqualTypeOf<

@@ -195,8 +195,8 @@ function whereDecided(query: ChainableContract): void {
     )
 }
 
-/** Freeze an isolated view of one admission record so `filterList` cannot mutate the original. */
-function freezeAdmissionView(record: AdmissionRecord): AdmissionRecord {
+/** Freeze an isolated view of one admission record so a callback cannot mutate the original. */
+export function freezeAdmissionView(record: AdmissionRecord): AdmissionRecord {
   return Object.freeze({
     ...record,
     invitation: record.invitation ? Object.freeze({ ...record.invitation }) : null,
