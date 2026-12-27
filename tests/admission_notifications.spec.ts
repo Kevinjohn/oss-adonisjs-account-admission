@@ -9,7 +9,6 @@ import { withAdmissionNotification } from '../src/notifications.ts'
 import { useAdmissionApp } from './helpers/admission_schema.ts'
 import { allRequirements, makeAdmission, writeAdmissionRow } from './helpers/admission.ts'
 import { insertUser } from './helpers/fakes.ts'
-import { locksRows } from './helpers/dialect.ts'
 import { createBarrier } from './helpers/lock_coordination.ts'
 
 test.group('admission events', (group) => {
@@ -306,7 +305,7 @@ test.group('admission events', (group) => {
       events.map((event) => event.operationId),
       ['attempt-2']
     )
-  }).skip(locksRows, 'Account Kit retries SQLite busy errors')
+  }).tags(['@sqlite'])
 
   test('an authorization callback throwing a Kit post-commit exception rolls back normally', async ({
     assert,
