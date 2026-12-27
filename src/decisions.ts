@@ -17,10 +17,16 @@ import {
   E_ADMISSION_USER_NOT_FOUND,
 } from './errors.ts'
 import { withAdmissionNotification } from './notifications.ts'
-import { readAdmissionRow, toAdmissionRecord, upsertAdmissionRow } from './store.ts'
+import {
+  freezeAdmissionView,
+  readAdmissionRow,
+  toAdmissionRecord,
+  upsertAdmissionRow,
+} from './store.ts'
 import type {
   AdmissionActorInput,
   AdmissionApprovalStatus,
+  AdmissionDecidedContext,
   AdmissionAuthorizeCallbacks,
   AdmissionDecision,
   AdmissionDependencies,
@@ -132,14 +138,16 @@ export async function approveFromInvitation(
 
 /**
  * An approver's decision. Locks the actor and the subject; the actor must exist, differ from the
- * subject, be admitted themselves and be allowed by `authorize.decide`.
+ * subject, be admitted themselves and be allowed by `authorize.decide`. `onDecidedTransaction`
+ * runs in the same transaction, after the decision is written.
  *
  * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
  */
 export async function decideAdmission(
   deps: AdmissionCallDependencies,
   input: AdmissionActorInput & { userId: UserId; scope?: string | null },
-  transition: AdmissionTransition
+  transition: AdmissionTransition,
+  onDecidedTransaction?: (context: AdmissionDecidedContext) => Promise<void>
 ): Promise<AdmissionRecord> {
   const { actorId, verifyActorCredential } = captureActorCredential(input)
   const { userId } = input
@@ -167,10 +175,26 @@ export async function decideAdmission(
         const subject = await users.findById(userId, trx)
         if (!subject) throw new E_ADMISSION_USER_NOT_FOUND()
         if (String(actor.id) === String(subject.id)) throw new E_ADMISSION_FORBIDDEN()
-        return capture(
-          trx,
-          await applyTransition(trx, subject, transition, { kind: 'user', id: actor.id })
-        )
+        const record = await applyTransition(trx, subject, transition, {
+          kind: 'user',
+          id: actor.id,
+        })
+        if (onDecidedTransaction) {
+          await onDecidedTransaction.call(
+            input,
+            Object.freeze({
+              ...authorizationContext(trx, scope),
+              actor,
+              subject,
+              record: freezeAdmissionView(record),
+            })
+          )
+          // PostgreSQL commits a transaction with a failed statement as a rollback, without an
+          // error. Query once more so a failure the callback hid is thrown instead of reported as
+          // a saved decision.
+          await readAdmissionRow(trx, subject.id)
+        }
+        return capture(trx, record)
       }),
     (record) => ({
       type: `admission.${approvalStatusByTransition[transition]}`,

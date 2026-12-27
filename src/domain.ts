@@ -155,7 +155,7 @@ export function validateScope(value: unknown, onInvalid: () => Error): string | 
 export function authorizationContext(
   trx: Trx,
   scope: string | null | undefined
-): AuthorizationContext {
+): AuthorizationContext & { trx: Trx } {
   return Object.freeze(scope === undefined ? { trx } : { trx, scope })
 }
 

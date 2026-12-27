@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Accept `onApprovedTransaction` on `approve`: an awaited callback that receives
+  `{ actor, subject, record, trx, scope }` and writes application rows, such as a company
+  membership, in the approval's transaction. Throwing rolls back the approval.
 - Move the guides and generated API reference to Astro Starlight. The documentation build checks
   local links, assets and heading anchors in the downloadable site.
 
