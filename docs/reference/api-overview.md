@@ -27,6 +27,6 @@ pnpm install --frozen-lockfile
 pnpm docs:dev
 ```
 
-Open **API** in the preview navigation to browse the TypeDoc reference at `/reference/api/`
+Open **Generated public API** in the sidebar to browse the TypeDoc reference at `/reference/api/`
 under the site's base path. To generate the API reference and build the static site together, run
 `pnpm docs:build`.

@@ -7,8 +7,8 @@ export default [
       'tmp/**',
       'tests/fixtures/**',
       'stubs/**/*.stub',
-      'docs/.vitepress/cache/**',
-      'docs/.vitepress/dist/**',
+      'docs/.astro/**',
+      'docs/dist/**',
     ],
   }),
   {
