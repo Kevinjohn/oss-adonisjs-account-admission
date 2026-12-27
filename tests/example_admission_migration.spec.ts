@@ -261,9 +261,9 @@ test.group('admission row integrity', (group) => {
   test('indexes status-filtered pages and approver cleanup', async ({ assert }) => {
     const { indexes } = await admissionSnapshot(kit)
     for (const index of addedIndexes) assert.include(indexes, index)
-    // The query plan check needs SQLite's EXPLAIN QUERY PLAN output.
-    if (process.env.DB_CLIENT === 'pg') return
+  })
 
+  test('SQLite uses the indexes for status pages and approver cleanup', async ({ assert }) => {
     const plan = async (query: { toSQL(): { toNative(): { sql: string; bindings: unknown } } }) => {
       const { sql, bindings } = query.toSQL().toNative()
       const rows: Array<{ detail: string }> = await kit.db
@@ -291,7 +291,7 @@ test.group('admission row integrity', (group) => {
       await plan(cleanup),
       /USING (COVERING )?INDEX account_admissions_approval_actor_id_index/
     )
-  })
+  }).tags(['@sqlite'])
 
   test('keeps deleted-approver provenance distinct from an operator decision', async ({
     assert,
