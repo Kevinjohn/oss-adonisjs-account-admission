@@ -120,17 +120,8 @@ invitation carries a waiting bootstrap approval.
 
 The inviter's ID, actor kind and decision time are recorded in the acceptance transaction.
 Account Kit supplies the post-commit invitation notification. Use the admission record to inspect
-the approval.
-
-On PostgreSQL, the hook does not wait when another transaction holds the inviter's account, because
-waiting there could deadlock. It approves in a separate transaction right after the acceptance
-commits, and `accept` returns after that:
-
-- An existing callback passed as `next` runs before the approval, so do not require an admitted
-  account in it.
-- A decision made in between is kept.
-- If that transaction fails, the account exists without an approval and `accept` throws
-  `E_ACCOUNT_KIT_POST_COMMIT`. Approve the account with `admission.approve`.
+the approval. On PostgreSQL, concurrent changes may deadlock when acceptance needs the
+inviter's user lock. Retry acceptance if the database aborts it.
 
 Both helpers come from `@kevinjohn/adonisjs-account-admission` and accept an optional existing
 callback. The helper does its work before that callback, using the same `trx`. Compose the

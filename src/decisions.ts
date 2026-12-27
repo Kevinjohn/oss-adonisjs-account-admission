@@ -1,4 +1,3 @@
-import type { AccountKit } from '@kevinjohn/adonisjs-account-kit'
 import { sqlTimestamp, TransactionManager } from '@kevinjohn/adonisjs-account-kit/transaction'
 import type { AccountUser, Trx, UserId } from '@kevinjohn/adonisjs-account-kit/types'
 import { DateTime } from 'luxon'
@@ -107,97 +106,31 @@ export async function applyTransition(
   return toAdmissionRecord(updated, subject.email)
 }
 
-/** Lock accounts ascending by the string form of their ids, each once. */
-async function lockAccounts(users: AccountKit['users'], trx: Trx, ids: UserId[]): Promise<void> {
-  const locks = new Map(ids.map((id) => [String(id), id]))
-  for (const id of [...locks.keys()].sort()) await users.lock(trx, locks.get(id)!)
-}
-
-/** PostgreSQL's `lock_not_available`. */
-const LOCK_NOT_AVAILABLE = '55P03'
-
-/** Lock an account unless another transaction holds it. Returns whether the lock was taken. */
-async function lockAccountIfFree(
-  users: AccountKit['users'],
-  trx: Trx,
-  id: UserId
-): Promise<boolean> {
-  if (trx.dialect.name === 'better-sqlite3' || trx.dialect.name === 'sqlite3') {
-    // Never waits: the transaction already holds SQLite's only writer lock.
-    await users.lock(trx, id)
-    return true
-  }
-  try {
-    // The users adapter owns the locking query, so limit its wait instead of adding NOWAIT. The
-    // savepoint keeps `trx` usable, and restores the setting, when the lock is refused.
-    await trx.transaction(async (savepoint) => {
-      const { rows } = await savepoint
-        .rawQuery("select current_setting('lock_timeout') as previous")
-        .exec()
-      await savepoint.rawQuery("set local lock_timeout = '1ms'").exec()
-      await users.lock(savepoint, id)
-      await savepoint
-        .rawQuery("select set_config('lock_timeout', ?, true)", [rows[0].previous])
-        .exec()
-    })
-    return true
-  } catch (error) {
-    if ((error as { code?: unknown }).code === LOCK_NOT_AVAILABLE) return false
-    throw error
-  }
-}
-
-/**
- * Approve the subject as their inviter, in the acceptance transaction when the inviter's account is
- * free. That transaction already holds invitation rows and, from an earlier invitation, rows the
- * application locked. Others lock the inviter before those rows, so waiting here could deadlock:
- * when the inviter is busy, approve in a new transaction once the acceptance has committed.
- *
- * The subject is locked by Account Kit or was created in its acceptance transaction.
- */
+/** The subject is locked by Account Kit or was created in its acceptance transaction. */
 export async function approveFromInvitation(
-  deps: AdmissionCallDependencies,
+  { kit, config, decide }: AdmissionCallDependencies,
   trx: Trx,
   subject: AccountUser,
   inviterId: UserId,
   scope?: string | null
 ): Promise<void> {
-  if (!deps.config.approval || String(inviterId) === String(subject.id)) return
+  if (!config.approval || String(inviterId) === String(subject.id)) return
   const validatedScope = validateScope(
     scope,
     () => new E_ADMISSION_INVALID_INPUT('Invalid admission scope')
   )
-  const { users } = deps.kit
-  if (await lockAccountIfFree(users, trx, inviterId))
-    return approveAsInviter(deps, trx, subject, inviterId, validatedScope)
-  trx.after('commit', () =>
-    new TransactionManager(deps.db).run(async (ownTrx) => {
-      await lockAccounts(users, ownTrx, [subject.id, inviterId])
-      const accepted = await users.findById(subject.id, ownTrx)
-      if (!accepted) return
-      // Another inviter or an approver may have decided since the acceptance.
-      const row = await readAdmissionRow(ownTrx, accepted.id)
-      if (row?.approval_status) return
-      await approveAsInviter(deps, ownTrx, accepted, inviterId, validatedScope)
-    })
-  )
-}
-
-/** Both accounts are locked and the subject has no decision. */
-async function approveAsInviter(
-  { kit, config, decide }: AdmissionCallDependencies,
-  trx: Trx,
-  subject: AccountUser,
-  inviterId: UserId,
-  validatedScope: string | null | undefined
-): Promise<void> {
-  const { authorize } = requireApproval(config)
-  const actor = await kit.users.findById(inviterId, trx)
+  const { users } = kit
+  await users.lock(trx, inviterId)
+  const actor = await users.findById(inviterId, trx)
   if (!actor || String(actor.id) === String(subject.id)) return
   const { admitted } = await decide(actor, trx)
   if (!admitted) return
   if (
-    (await authorize.decide(actor, subject.id, authorizationContext(trx, validatedScope))) !== true
+    (await config.approval.authorize.decide(
+      actor,
+      subject.id,
+      authorizationContext(trx, validatedScope)
+    )) !== true
   )
     return
   await applyTransition(trx, subject, 'approve', { kind: 'user', id: actor.id })
@@ -230,8 +163,13 @@ export async function decideAdmission(
     (capture) =>
       new TransactionManager(deps.db).run(async (trx) => {
         // Writing approval_actor_id takes a foreign-key lock on the actor's row, so two approvers
-        // deciding on each other would deadlock if each locked only its subject.
-        await lockAccounts(users, trx, [userId, actorId])
+        // deciding on each other would deadlock if each locked only its subject. Lock both in id
+        // order, taking one lock when both inputs name the same account ID.
+        const locks = new Map<string, UserId>([
+          [String(userId), userId],
+          [String(actorId), actorId],
+        ])
+        for (const id of [...locks.keys()].sort()) await users.lock(trx, locks.get(id)!)
         await verifyActorCredential(trx)
         const actor = await requireDecidingActor(deps, { actorId, userId, scope }, authorize, trx)
         const subject = await users.findById(userId, trx)
