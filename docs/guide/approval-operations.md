@@ -74,6 +74,42 @@ callback that returns `null` or a different user ID. Trusted server-side callers
 `{ actorId, credential: 'trusted' }` when they guarantee the credential stays valid throughout
 the operation. Admission still acquires its account locks and runs the authorization policy.
 
+### Write application rows with an approval
+
+Pass `onApprovedTransaction` to `approve` when the application must save something together with the
+approval, such as a membership in the chosen company. Admission awaits it after `authorize.decide`
+allowed the decision and the approval was written, and before the commit. The callback receives
+`{ actor, subject, record, trx, scope }`: both accounts, the approved record, the decision's
+transaction and the `scope` passed to `approve` (omitted when the caller passed none).
+
+```ts
+await admission.approve({
+  ...actor,
+  userId,
+  scope: companyId,
+  onApprovedTransaction: async ({ actor, subject, trx }) => {
+    await memberships.grant({ scopeId: companyId, userId: subject.id, role: 'member', trx })
+    await audit.record({ actorId: actor.id, companyId, userId: subject.id }, trx)
+  },
+})
+```
+
+- Throwing rolls back the approval and everything written through `trx`. `approve` rejects with that
+  error, `onEvent` is not called, and the same approval can be sent again.
+- Use only `trx`, and no remote side effects: SQLite can retry a busy transaction and run the
+  callback again. Send notifications from `onEvent`, which runs after the commit.
+- Let database errors escape. PostgreSQL cannot commit after a failed statement, so `approve` rejects
+  even when the callback caught the error.
+- Admission already holds the actor's and the subject's account locks, taken in ascending order of
+  the string form of their IDs. Lock no other account, then lock scope rows in ascending order. This
+  is the order `@kevinjohn/adonisjs-access-control` uses, so its `memberships.grant` can run here.
+- To remove application rows when an account is deleted, pass that callback to
+  `withAdmissionCleanup(next)`, so both transactions reach admission rows before scope rows.
+
+Only `approve` accepts the callback. `reject`, `revoke` and the trusted shell commands do not run it.
+An approval made by accepting an invitation has its own transaction callback: the `next` argument of
+[`withInvitationEvidence`](rules-and-routes.md#record-evidence-and-clean-up-on-deletion).
+
 ### Transitions
 
 Revoking approval affects later admission checks and preserves the account's existing credentials.

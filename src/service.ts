@@ -46,6 +46,7 @@ import {
 import type {
   AdmissionActorInput,
   AdmissionApprovalStatus,
+  AdmissionApprovedContext,
   AdmissionDecision,
   AdmissionDependencies,
   AdmissionGuard,
@@ -327,9 +328,24 @@ export class AccountAdmission {
    * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
    */
   approve(
-    input: AdmissionActorInput & { userId: UserId; scope?: string | null }
+    input: AdmissionActorInput & {
+      userId: UserId
+      scope?: string | null
+      /**
+       * Writes application rows that commit with the approval, such as a membership in `scope`.
+       * Runs after the approval is written, with both accounts locked. Use only `trx` and no
+       * remote side effects: it may run again when SQLite retries a busy transaction. Throwing
+       * rolls back the approval.
+       */
+      onApprovedTransaction?: (context: AdmissionApprovedContext) => Promise<void>
+    }
   ): Promise<AdmissionRecord> {
-    return decideAdmission(AccountAdmission.#callDependencies(this), input, 'approve')
+    return decideAdmission(
+      AccountAdmission.#callDependencies(this),
+      input,
+      'approve',
+      input.onApprovedTransaction
+    )
   }
 
   /**

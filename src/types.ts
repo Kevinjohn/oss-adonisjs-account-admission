@@ -106,6 +106,21 @@ export type AdmissionActorInput = { actorId: UserId } & (
     }
 )
 
+/**
+ * What `approve` passes to `onApprovedTransaction`: the policy's `trx` and `scope` with the
+ * accounts and record the approval was made from.
+ */
+export interface AdmissionApprovedContext extends AuthorizationContext {
+  /** The decision's transaction. Admission commits it or rolls it back. */
+  trx: Trx
+  /** The admitted approver that `authorize.decide` allowed. */
+  actor: AccountUser
+  /** The approved account. */
+  subject: AccountUser
+  /** The approved record as written in `trx`. */
+  record: AdmissionRecord
+}
+
 /** Restricts admission to confirmed addresses on these domains. */
 export interface AdmissionDomainConfig {
   /** Lowercase ASCII domains such as `example.com`. */
