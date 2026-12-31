@@ -10,6 +10,8 @@ As an admitted approver, I want to revoke an account's approval so that its next
 
 ## Acceptance criteria
 
+- The host may pass `scope` to the decision policy. Omitting it leaves the frozen context with `trx` alone. Explicit `null` or a string of 1–255 UTF-16 code units passes through as `context.scope`. Invalid scope raises `E_ADMISSION_INVALID_INPUT` before locking. The decision remains account-wide.
+
 - Only an approved record can be revoked. Returns the updated record, or conflicts for any other state. Existing credentials remain valid. The approval requirement fails on the next gate evaluation.
 
 See [shared inputs, transitions and error boundaries](REFERENCE.md#approval-transitions-and-observers).
@@ -34,14 +36,16 @@ flowchart TD
 flowchart TD
   A["AccountAdmission.revoke"] --> B["decideAdmission captures inputs and requires approval"]
   B -->|Approval disabled| N["Throw E_ADMISSION_APPROVAL_DISABLED"]
-  B --> C["Lock the supplied IDs in string order"]
+  B --> V["validateScope checks the optional scope"]
+  V -->|Invalid| W["Throw E_ADMISSION_INVALID_INPUT"]
+  V -->|Valid| C["Lock the supplied IDs in string order"]
   C --> D["verifyActorCredential checks live credentials or accepts trusted mode in the transaction"]
   D -->|Invalid mode, missing verifier or mismatched ID| X["Throw E_ADMISSION_FORBIDDEN"]
   D -->|Kit refuses the captured credential| K["Propagate E_ACCOUNT_KIT_INVALID_SESSION"]
   D --> E["requireDecidingActor loads the actor, checks direct self-decision, then checks admission"]
   E -->|Unknown actor| U["Throw E_ADMISSION_UNKNOWN_ACTOR"]
   E -->|Not admitted or self-decision| X
-  E --> F["Call authorize.decide with actor, requested userId and trx context"]
+  E --> F["Call authorize.decide with actor, requested userId, trx and any supplied scope"]
   F -->|Denied| X
   F -->|Allowed| G["Load target with users.findById"]
   G -->|Missing target| M["Throw E_ADMISSION_USER_NOT_FOUND"]
@@ -53,4 +57,4 @@ flowchart TD
   I -->|Observer or committed cleanup fails| Z["Throw E_ADMISSION_POST_COMMIT"]
 ```
 
-**Code references:** [`src/service.ts`](../src/service.ts), [`src/decisions.ts`](../src/decisions.ts), [`src/actor_credential.ts`](../src/actor_credential.ts), [`src/notifications.ts`](../src/notifications.ts)
+**Code references:** [Scope validation and context](../src/domain.ts), [`src/service.ts`](../src/service.ts), [`src/decisions.ts`](../src/decisions.ts), [`src/actor_credential.ts`](../src/actor_credential.ts), [`src/notifications.ts`](../src/notifications.ts)
