@@ -4,6 +4,7 @@ import { sqlTimestamp, TransactionManager } from '@kevinjohn/adonisjs-account-ki
 import type {
   AccountUser,
   CurrentAccount,
+  CurrentAccountContext,
   CurrentAccountInput,
   OperatorInviteResult,
   Trx,
@@ -40,6 +41,7 @@ import {
 import {
   paginateAdmissions,
   readAdmissionRow,
+  readAdmissionRows,
   toAdmissionRecord,
   upsertAdmissionRow,
 } from './store.ts'
@@ -49,6 +51,7 @@ import type {
   AdmissionDecidedContext,
   AdmissionDecision,
   AdmissionDependencies,
+  AdmissionEvaluation,
   AdmissionGuard,
   AdmissionPage,
   AdmissionRecord,
@@ -76,6 +79,15 @@ function lookup<T>(
   if (primary.dialect.name === 'better-sqlite3' || primary.dialect.name === 'sqlite3')
     return new TransactionManager(db).run((own) => read(own, own))
   return read(undefined, primary)
+}
+
+/** Refuse an account that is not active (unless `active: false`) or not admitted. */
+function assertAdmitted(
+  { account, decision }: { account: CurrentAccount; decision: AdmissionDecision },
+  options: { active?: boolean }
+): void {
+  if (options.active !== false && !account.active) throw new E_ADMISSION_UNVERIFIED_EMAIL()
+  if (!decision.admitted) throw new E_ADMISSION_REQUIRED(decision)
 }
 
 /** Retain the original instance for private dependency access from a proxied service method. */
@@ -199,9 +211,37 @@ export class AccountAdmission {
     options: { active?: boolean } = {}
   ): Promise<{ account: CurrentAccount; decision: AdmissionDecision }> {
     const result = await this.current(input)
-    if (options.active !== false && !result.account.active) throw new E_ADMISSION_UNVERIFIED_EMAIL()
-    if (!result.decision.admitted) throw new E_ADMISSION_REQUIRED(result.decision)
+    assertAdmitted(result, options)
     return result
+  }
+
+  /**
+   * Applies the same gate as `require`, then calls `run` in the same transaction, so the account
+   * stays locked and admitted while your own rows are written. `run` receives the
+   * `kit.authentication.withCurrent` context and the `decision`. Use only its `trx` and no remote
+   * side effects: it may run again when SQLite retries a busy transaction. Throwing rolls back.
+   *
+   * @example
+   * ```ts
+   * const note = await admission.withAdmitted(current, async ({ account, trx }) => {
+   *   return Note.create({ userId: account.id, body }, { client: trx })
+   * })
+   * ```
+   *
+   * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
+   */
+  withAdmitted<T>(
+    input: CurrentAccountInput,
+    run: (context: CurrentAccountContext & { decision: AdmissionDecision }) => Promise<T>,
+    options: { active?: boolean } = {}
+  ): Promise<T> {
+    return this.kit.authentication.withCurrent(input, async (current) => {
+      const user = await this.kit.users.findById(input.userId, current.trx)
+      if (!user) throw new E_ADMISSION_INVALID_SESSION()
+      const decision = await this.decide(user, current.trx)
+      assertAdmitted({ account: current.account, decision }, options)
+      return run({ ...current, decision })
+    })
   }
 
   /**
@@ -250,6 +290,47 @@ export class AccountAdmission {
       if (!user) return null
       const row = await readAdmissionRow(admissions, user.id)
       return row ? toAdmissionRecord(row, user.email) : null
+    })
+  }
+
+  /**
+   * The record and decision of several users, for pages such as a member directory. The map is keyed
+   * by the ids as passed and omits unknown users. Each `record` equals `record(id)`, and each
+   * `decision` is evaluated from the same row by the configured rules; overriding `decide` in a test
+   * does not change it. Reads the admission rows in one query per 1000 users, and none for an empty
+   * list. The accounts come from Account Kit's `users.findByIds`, which reads them one by one when
+   * your users adapter has no `findByIds`. Reads without `trx` behave as in `isAdmitted`.
+   *
+   * @example
+   * ```ts
+   * const evaluations = await admission.evaluateUsers([1, 2, 3], trx)
+   * const admitted = evaluations.get(1)?.decision.admitted ?? false
+   * ```
+   *
+   * @throws {RuntimeException} On SQLite, without `trx` inside an Account Kit or Admission transaction.
+   * @throws {AggregateError} On SQLite, if transaction work and cleanup fail before a commit is confirmed.
+   */
+  async evaluateUsers(
+    userIds: readonly UserId[],
+    trx?: Trx
+  ): Promise<Map<UserId, AdmissionEvaluation>> {
+    if (userIds.length === 0) return new Map()
+    const { db, config } = AccountAdmission.#dependencies(this)
+    return lookup(db, trx, async (users, admissions) => {
+      const accounts = await this.kit.users.findByIds(userIds, users)
+      const rows = await readAdmissionRows(
+        admissions,
+        Array.from(accounts.values(), (user) => user.id)
+      )
+      const evaluations = new Map<UserId, AdmissionEvaluation>()
+      for (const [userId, user] of accounts) {
+        const row = rows.get(String(user.id)) ?? null
+        evaluations.set(userId, {
+          record: row ? toAdmissionRecord(row, user.email) : null,
+          decision: evaluateAdmission(config, user, row),
+        })
+      }
+      return evaluations
     })
   }
 

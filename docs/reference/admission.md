@@ -17,13 +17,15 @@ All import paths below are relative to `@kevinjohn/adonisjs-account-admission`.
 | ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `current(input)`, `require(input, options?)`                                          | Check the current credential through Account Kit. On success both return the account and admission decision. `require` also enforces active status by default and the required admission rules. |
 | `eligibleDomain(email)`                                                               | Check domain membership for a proposed address. If the domain rule is omitted, return true. This helper does not establish confirmation or admission.                                           |
+| `withAdmitted(input, run, options?)`                                                  | Apply the `require` gate, then call `run({ account, decision, signInId, trx, ... })` in the same transaction. Use it when your own write must commit only for an admitted account.              |
+| `evaluateUsers(userIds, trx?)`                                                        | Trusted server-side batch read. A `Map`, keyed by the IDs as passed, of each known user's `record` (or null) and `decision`.                                                                    |
 | `record(userId, trx?)`, `isAdmitted(userId, trx?)`                                    | Trusted server-side reads. A missing user gives null or false, respectively. `record` also returns null when no admission row exists.                                                           |
 | `decide(user, trx)`                                                                   | Evaluate the rules for an account the caller has already locked in the supplied transaction.                                                                                                    |
 | `request(input)`, `list(options)`, `approve(input)`, `reject(input)`, `revoke(input)` | [Approval operations](../guide/approval-operations.md).                                                                                                                                         |
 | `operator.*`                                                                          | [Trusted shell operations](../guide/approval-operations.md#trusted-shell).                                                                                                                      |
 
 Use the caller's transaction for reads when they must see uncommitted changes. Without `trx`,
-`record` and `isAdmitted` read the admission row from the primary (the users adapter decides
+`record`, `isAdmitted` and `evaluateUsers` read the admission rows from the primary (the users adapter decides
 where the account is read); on SQLite, inside an Account Kit or Admission
 transaction, they throw instead of waiting: pass that transaction's `trx`. The lookup helpers
 do not authenticate a request. Application decision and list callbacks receive `context.trx` and
@@ -104,8 +106,8 @@ using fake = await fakeAdmission(app, {
 Register the Admission provider first. The default service import, class binding and alias
 share the active overrides. Calls between service methods also use overrides, so overriding
 `current` affects `require`. Other members read `kit` and `decide` through the service:
-overriding `decide` affects `current`, `require`, `isAdmitted` with a `trx`, and the actor
-checks of `approve`, `reject`, `revoke`, `list` and invitation approval; overriding `kit`
+overriding `decide` affects `current`, `require`, `withAdmitted`, `isAdmitted` with a `trx`, and the actor
+checks of `approve`, `reject`, `revoke`, `list` and invitation approval; `evaluateUsers` always evaluates the configured rules. Overriding `kit`
 affects every member that loads an account. Configuration and the database cannot be
 overridden. A getter on the overrides object is read once, at install. An `undefined`
 override uses the configured service member.

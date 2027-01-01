@@ -4,7 +4,7 @@ As an application integrator, I want to evaluate admission for a selected accoun
 
 **Status:** Current
 **Access:** Trusted server code; caller holds the account lock for `decide`.
-**Entry:** Call `admission.isAdmitted(userId, trx?)` or `admission.decide(user, trx)` when you already hold the user's lock.
+**Entry:** Call `admission.isAdmitted(userId, trx?)` `admission.decide(user, trx)` when you already hold the user's lock, or `admission.withAdmitted(input, run)` to write in the gate's transaction.
 **Documentation:** [Application route and service integration](../docs/guide/rules-and-routes.md#gate-product-routes)
 **Source:** [Admission methods](../src/service.ts), [requirements](../src/domain.ts), [admission store](../src/store.ts)
 
@@ -13,6 +13,8 @@ As an application integrator, I want to evaluate admission for a selected accoun
 - The ID lookup returns `false` for a missing user. A user with no admission row can still satisfy domain-only rules.
 - With an account read under a caller-held lock, `decide` returns each required rule and the combined decision in the supplied transaction.
 - Pass the transaction from the host operation to see its uncommitted writes. Neither method validates a current request credential. See [US-ACCOUNT-56](US-ACCOUNT-56-read-current-admission-status.md) for that journey.
+
+- `withAdmitted` validates the current credential as `require` does and throws the same refusals. It then runs the callback in that transaction with the account locked; a callback that throws rolls back its writes. [Gate tests](../tests/admission_batch.spec.ts)
 
 See [trusted lookup transactions](REFERENCE.md#trusted-lookup-transactions) for the read path without `trx`.
 

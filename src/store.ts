@@ -103,6 +103,24 @@ export async function readAdmissionRow(
     null) as UserBound | null
 }
 
+/** Users per `readAdmissionRows` query, below every engine's limit on bound parameters. */
+const ROW_BATCH_SIZE = 1000
+
+/** The admission rows of several users, keyed by the user id as a string. */
+export async function readAdmissionRows(
+  client: QueryClientContract,
+  userIds: readonly UserId[]
+): Promise<Map<string, UserBound>> {
+  const rows = new Map<string, UserBound>()
+  for (let start = 0; start < userIds.length; start += ROW_BATCH_SIZE) {
+    const batch = (await client
+      .from(admissionTable)
+      .whereIn('user_id', userIds.slice(start, start + ROW_BATCH_SIZE))) as UserBound[]
+    for (const row of batch) rows.set(String(row.user_id), row)
+  }
+  return rows
+}
+
 /** The operator approval waiting for this exact invitation and address. */
 export async function readBootstrapWaiting(
   client: QueryClientContract,
@@ -309,9 +327,14 @@ export async function paginateAdmissions(
       }
 
       const rows = (await query) as UserBound[]
+      const pageRows = rows.slice(0, limit)
+      const accounts = await users.findByIds(
+        pageRows.map((row) => row.user_id),
+        trx
+      )
       let items: AdmissionRecord[] = []
-      for (const row of rows.slice(0, limit)) {
-        const user = await users.findById(row.user_id, trx)
+      for (const row of pageRows) {
+        const user = accounts.get(row.user_id)
         // The account can be deleted between the two reads; it no longer has a record.
         if (user) items.push(toAdmissionRecord(row, user.email))
       }

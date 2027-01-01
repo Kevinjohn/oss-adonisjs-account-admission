@@ -49,7 +49,7 @@ Pass the `CurrentAccountInput` supplied by the application's trusted Account Kit
 
 ## Trusted lookup transactions
 
-[`record` and `isAdmitted`](../src/service.ts) pass an explicit `trx` to both the users adapter and the admission query. Without one, the admission row is read from the primary. A Lucid global transaction owns that read when present. Otherwise, SQLite opens a package transaction and passes it to both reads. Calling without `trx` inside another Account Kit or Admission transaction on SQLite raises `RuntimeException` instead of waiting. On other databases the users adapter chooses its own connection when omitted.
+[`record`, `isAdmitted` and `evaluateUsers`](../src/service.ts) pass an explicit `trx` to both the users adapter and the admission query. Without one, the admission row is read from the primary. A Lucid global transaction owns that read when present. Otherwise, SQLite opens a package transaction and passes it to both reads. Calling without `trx` inside another Account Kit or Admission transaction on SQLite raises `RuntimeException` instead of waiting. On other databases the users adapter chooses its own connection when omitted.
 
 ## Bootstrap waiting approvals
 

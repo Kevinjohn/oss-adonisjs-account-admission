@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Added
+
+- Add `evaluateUsers(userIds, trx?)`, which returns the record and decision of several users in a
+  `Map` with one admission query per 1000 users.
+- Add `withAdmitted(input, run, options?)`, which applies the `require` gate and runs your callback in
+  the same transaction.
+
+### Changed
+
+- `list` loads a page's accounts with one `users.findByIds` call instead of one lookup per row. Custom
+  users adapters without `findByIds` keep working through Account Kit's fallback.
+
 ## 0.12.2 - 2026-12-31
 
 - Require Account Kit 0.18.3 exactly. Upgrade both packages together.

@@ -100,6 +100,35 @@ record an approval request. Use credential context from the guard. The service's
 requires approval to be configured and the account to be active. See the
 [service reference](../reference/admission.md).
 
+### Write in the gate's transaction
+
+`admission.require(input)` closes its transaction before your handler runs, so admission could be
+revoked before your write. When the write must depend on admission, run it in the gate's transaction:
+
+```ts
+await admission.withAdmitted(input, async ({ account, trx }) => {
+  await trx.table('reports').insert({ author_id: account.id, title })
+})
+```
+
+The callback runs only for an active, admitted account and keeps that account locked. Use only its
+`trx` and no remote side effects, because SQLite can retry a busy transaction. Throwing rolls back.
+
+### Show admission in a member list
+
+`admission.evaluateUsers(userIds, trx?)` returns the record and decision of many accounts with one
+admission query, instead of one `record` and one `isAdmitted` call per row:
+
+```ts
+const evaluations = await admission.evaluateUsers(members.map((member) => member.userId))
+const rows = members.map((member) => ({
+  ...member,
+  admitted: evaluations.get(member.userId)?.decision.admitted ?? false,
+}))
+```
+
+It does not authenticate a request. Check that the viewer may see these accounts first.
+
 ## Record evidence and clean up on deletion
 
 In Account Kit's configuration, use `onInvitationAccepted: withInvitationEvidence()` to record
