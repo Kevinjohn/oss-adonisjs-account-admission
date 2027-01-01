@@ -111,18 +111,22 @@ await admission.withAdmitted(input, async ({ account, trx }) => {
 })
 ```
 
-The callback runs only for an active, admitted account and keeps that account locked. Use only its
-`trx` and no remote side effects, because SQLite can retry a busy transaction. Throwing rolls back.
+The callback runs only for an active, admitted account and keeps that account locked. Pass
+`{ active: false }` as the third argument to skip the active-account check, as in `require`. Use only
+its `trx` and no remote side effects, because SQLite can retry a busy transaction. Throwing rolls
+back. A failing `trx.after('commit')` hook throws Account Kit's `E_ACCOUNT_KIT_POST_COMMIT` after your
+write was stored, so do not retry that error.
 
 ### Show admission in a member list
 
 `admission.evaluateUsers(userIds, trx?)` returns the record and decision of many accounts with one
-admission query, instead of one `record` and one `isAdmitted` call per row:
+admission query per 1000 users, instead of one `record` and one `isAdmitted` call per row:
 
 ```ts
 const evaluations = await admission.evaluateUsers(members.map((member) => member.userId))
 const rows = members.map((member) => ({
-  ...member,
+  userId: member.userId,
+  role: member.role,
   admitted: evaluations.get(member.userId)?.decision.admitted ?? false,
 }))
 ```

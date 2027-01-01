@@ -134,6 +134,30 @@ test.group('evaluateUsers', (group) => {
     assert.deepEqual(lookups, { single: 0, batch: 1 })
   })
 
+  test('evaluates every user past the 1000 rows of one query', async ({ assert }) => {
+    const person = await insertUser(kit)
+    await writeAdmissionRow(kit, person.id, { approval: 'approved' })
+    const template = await kit.db.from('users').where('id', person.id).first()
+    const row = await kit.db.from('account_admissions').where('user_id', person.id).first()
+    const ids = Array.from({ length: 1001 }, (_, index) => Number(person.id) + index)
+    for (let start = 1; start < ids.length; start += 50) {
+      const batch = ids.slice(start, start + 50)
+      await kit.db
+        .table('users')
+        .multiInsert(batch.map((id) => ({ ...template, id, email: `bulk-${id}@example.test` })))
+      await kit.db
+        .table('account_admissions')
+        .multiInsert(batch.map((id) => ({ ...row, id, user_id: id })))
+    }
+    const { admission } = await makeAdmission(kit, approvalOnly)
+    const reads = await countAdmissionReads(kit, async () => {
+      const evaluations = await admission.evaluateUsers(ids)
+      const admitted = ids.filter((id) => evaluations.get(id)?.decision.admitted)
+      assert.lengthOf(admitted, 1001)
+    })
+    assert.equal(reads, 2)
+  })
+
   test('sees the uncommitted writes of the supplied transaction', async ({ assert }) => {
     const person = await insertUser(kit)
     await writeAdmissionRow(kit, person.id, { requested: true })
@@ -201,6 +225,21 @@ test.group('withAdmitted', (group) => {
     assert.equal(result.id, person.id)
     assert.isTrue(result.decision.admitted)
     assert.equal(await storedRole(person.id), 'editor')
+  })
+
+  test('decides and runs the callback in one transaction', async ({ assert }) => {
+    const { admission } = await makeAdmission(kit, approvalOnly, session)
+    const person = await insertUser(kit)
+    const transactions: unknown[] = []
+    admission.decide = async (_user, trx) => {
+      transactions.push(trx)
+      return { admitted: true, requirements: {} }
+    }
+    await admission.withAdmitted({ userId: person.id, revision: null }, async ({ trx }) => {
+      transactions.push(trx)
+    })
+    assert.lengthOf(transactions, 2)
+    assert.strictEqual(transactions[0], transactions[1])
   })
 
   test('rolls back the writes of a callback that throws', async ({ assert }) => {

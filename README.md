@@ -92,6 +92,8 @@ Gate routes with `middleware.admission()` (or `middleware.admission({ active: fa
 active-account check while keeping required admission rules). On an authenticated route outside
 the gate, `admission.current(input)` from
 `@kevinjohn/adonisjs-account-admission/services/main` returns the decision even when a rule is unmet.
+`admission.withAdmitted(input, run)` [writes in the gate's transaction](docs/guide/rules-and-routes.md#write-in-the-gates-transaction),
+and `admission.evaluateUsers(userIds)` [reads many accounts at once](docs/guide/rules-and-routes.md#show-admission-in-a-member-list).
 
 Approval routes pass `credential: 'live'` and a verifier as `current` when listing or deciding.
 Trusted server callers who guarantee the credential throughout the operation pass

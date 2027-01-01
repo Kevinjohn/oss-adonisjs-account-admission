@@ -236,7 +236,7 @@ export class AccountAdmission {
     options: { active?: boolean } = {}
   ): Promise<T> {
     return this.kit.authentication.withCurrent(input, async (current) => {
-      const user = await this.kit.users.findById(input.userId, current.trx)
+      const user = await this.kit.users.findById(current.account.id, current.trx)
       if (!user) throw new E_ADMISSION_INVALID_SESSION()
       const decision = await this.decide(user, current.trx)
       assertAdmitted({ account: current.account, decision }, options)
