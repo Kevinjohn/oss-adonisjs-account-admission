@@ -150,12 +150,17 @@ test.group('evaluateUsers', (group) => {
         .multiInsert(batch.map((id) => ({ ...row, id, user_id: id })))
     }
     const { admission } = await makeAdmission(kit, approvalOnly)
-    const reads = await countAdmissionReads(kit, async () => {
-      const evaluations = await admission.evaluateUsers(ids)
-      const admitted = ids.filter((id) => evaluations.get(id)?.decision.admitted)
-      assert.lengthOf(admitted, 1001)
-    })
-    assert.equal(reads, 2)
+    for (const [count, queries] of [
+      [1000, 1],
+      [1001, 2],
+    ]) {
+      const reads = await countAdmissionReads(kit, async () => {
+        const evaluations = await admission.evaluateUsers(ids.slice(0, count))
+        const admitted = ids.filter((id) => evaluations.get(id)?.decision.admitted)
+        assert.lengthOf(admitted, count)
+      })
+      assert.equal(reads, queries)
+    }
   })
 
   test('sees the uncommitted writes of the supplied transaction', async ({ assert }) => {
@@ -227,10 +232,20 @@ test.group('withAdmitted', (group) => {
     assert.equal(await storedRole(person.id), 'editor')
   })
 
-  test('decides and runs the callback in one transaction', async ({ assert }) => {
-    const { admission } = await makeAdmission(kit, approvalOnly, session)
-    const person = await insertUser(kit)
+  test('authenticates, decides and runs the callback in one transaction', async ({ assert }) => {
     const transactions: unknown[] = []
+    const users = makeUsersAdapter(kit.db, kit.hash)
+    const { admission } = await makeAdmission(kit, approvalOnly, {
+      ...session,
+      users: {
+        ...users,
+        findById: (id, trx) => {
+          transactions.push(trx)
+          return users.findById(id, trx)
+        },
+      },
+    })
+    const person = await insertUser(kit)
     admission.decide = async (_user, trx) => {
       transactions.push(trx)
       return { admitted: true, requirements: {} }
@@ -238,8 +253,10 @@ test.group('withAdmitted', (group) => {
     await admission.withAdmitted({ userId: person.id, revision: null }, async ({ trx }) => {
       transactions.push(trx)
     })
-    assert.lengthOf(transactions, 2)
-    assert.strictEqual(transactions[0], transactions[1])
+    // Account Kit's account read, the gate's own, the decision and the callback.
+    assert.isAtLeast(transactions.length, 4)
+    assert.isDefined(transactions[0])
+    for (const trx of transactions) assert.strictEqual(trx, transactions[0])
   })
 
   test('rolls back the writes of a callback that throws', async ({ assert }) => {
