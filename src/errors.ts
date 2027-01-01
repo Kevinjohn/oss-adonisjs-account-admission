@@ -34,16 +34,17 @@ class AdmissionException extends Exception {
   async handle(error: this, ctx: HttpContext): Promise<void> {
     const i18n = (ctx as { i18n?: Translator }).i18n
     const message = i18n ? i18n.t(`errors.${error.code}`, {}, error.message) : error.message
+    const details =
+      error instanceof AdmissionRequiredException
+        ? { decision: error.decision }
+        : error instanceof AdmissionPostCommitException
+          ? { committed: error.committed }
+          : {}
     ctx.response
       .status(error.status)
       .header('Cache-Control', 'no-store')
       .type('json')
-      .json({ errors: [{ code: error.code, message, ...error.responseDetails() }] })
-  }
-
-  /** @internal */
-  protected responseDetails(): Record<string, unknown> {
-    return {}
+      .json({ errors: [{ code: error.code, message, ...details }] })
   }
 }
 
@@ -54,11 +55,6 @@ class AdmissionRequiredException extends AdmissionException {
 
   constructor(readonly decision: AdmissionDecision) {
     super()
-  }
-
-  /** @internal */
-  protected override responseDetails() {
-    return { decision: this.decision }
   }
 }
 
@@ -169,11 +165,6 @@ class AdmissionPostCommitException extends AdmissionException {
 
   constructor(cause: AdmissionPostCommitCause) {
     super(undefined, { cause })
-  }
-
-  /** @internal */
-  protected override responseDetails() {
-    return { committed: this.committed }
   }
 }
 
