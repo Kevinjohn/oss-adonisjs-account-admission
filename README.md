@@ -5,7 +5,7 @@
 [![Node.js 24.11.1+](https://img.shields.io/badge/node-%3E%3D24.11.1-339933)](package.json)
 [![AdonisJS 7](https://img.shields.io/badge/AdonisJS-7-5a45ff)](https://adonisjs.com)
 
-> Pre-release (`0.12.2`). Installed from GitHub releases; not published to npm.
+> Pre-release (`0.13.0`). Installed from GitHub releases; not published to npm.
 
 Access gating for AdonisJS 7 applications built on
 [Account Kit](https://github.com/Kevinjohn/oss-adonisjs-account-kit). Gate signed-in accounts before
@@ -41,12 +41,12 @@ using Account Kit.
 
 ## Install
 
-Requires Node.js 24.11.1+, AdonisJS 7 (`@adonisjs/core ^7.0.0`), Lucid 22 and Account Kit `0.18.3`
-([0.12.2 release notes](https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/tag/v0.12.2)):
+Requires Node.js 24.11.1+, AdonisJS 7 (`@adonisjs/core ^7.0.0`), Lucid 22 and Account Kit `0.19.0`
+([0.13.0 release notes](https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/tag/v0.13.0)):
 
 ```sh
-pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.18.3/kevinjohn-adonisjs-account-kit-0.18.3.tgz
-pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.12.2/kevinjohn-adonisjs-account-admission-0.12.2.tgz
+pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.19.0/kevinjohn-adonisjs-account-kit-0.19.0.tgz
+pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.13.0/kevinjohn-adonisjs-account-admission-0.13.0.tgz
 node ace configure @kevinjohn/adonisjs-account-admission
 node ace migration:run
 ```
@@ -92,6 +92,8 @@ Gate routes with `middleware.admission()` (or `middleware.admission({ active: fa
 active-account check while keeping required admission rules). On an authenticated route outside
 the gate, `admission.current(input)` from
 `@kevinjohn/adonisjs-account-admission/services/main` returns the decision even when a rule is unmet.
+`admission.withAdmitted(input, run)` [writes in the gate's transaction](docs/guide/rules-and-routes.md#write-in-the-gates-transaction),
+and `admission.evaluateUsers(userIds)` [reads many accounts at once](docs/guide/rules-and-routes.md#show-admission-in-a-member-list).
 
 Approval routes pass `credential: 'live'` and a verifier as `current` when listing or deciding.
 Trusted server callers who guarantee the credential throughout the operation pass
@@ -145,7 +147,7 @@ export default defineConfig({
 
 | Package                                                                                                | Role                                                                              |
 | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
-| [Account Kit](https://github.com/Kevinjohn/oss-adonisjs-account-kit)                                   | Core account lifecycle (required peer `0.18.3`)                                   |
+| [Account Kit](https://github.com/Kevinjohn/oss-adonisjs-account-kit)                                   | Core account lifecycle (required peer `0.19.0`)                                   |
 | **Account Admission**                                                                                  | Domain allowlists, invitation evidence and approval queues (this package)         |
 | [Access Control](https://github.com/Kevinjohn/oss-adonisjs-access-control)                             | Team memberships, ranked roles and Bouncer abilities                              |
 | [Confirm Action with Password](https://github.com/Kevinjohn/oss-adonisjs-confirm-action-with-password) | Step-up password confirmation for sensitive operations                            |
@@ -166,7 +168,7 @@ export default defineConfig({
 
 ## Supported AdonisJS versions
 
-Use AdonisJS 7 (`@adonisjs/core ^7.0.0`), Node.js 24.11.1 or later, Lucid 22 and Account Kit `0.18.3`
+Use AdonisJS 7 (`@adonisjs/core ^7.0.0`), Node.js 24.11.1 or later, Lucid 22 and Account Kit `0.19.0`
 exactly.
 
 Supported databases (tested in CI):

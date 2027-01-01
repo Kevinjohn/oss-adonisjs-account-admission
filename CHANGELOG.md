@@ -1,9 +1,18 @@
 # Changelog
 
-## Unreleased
+## 0.13.0 - 2027-01-01
+
+### Added
+
+- Add `evaluateUsers(userIds, trx?)`, which returns the record and decision of several users in a
+  `Map` with one admission query per 1000 users.
+- Add `withAdmitted(input, run, options?)`, which applies the `require` gate and runs your callback in
+  the same transaction.
 
 ### Changed
 
+- `list` loads a page's accounts with one `users.findByIds` call instead of one lookup per row. Custom
+  users adapters without `findByIds` keep working through Account Kit's fallback.
 - **Breaking:** `E_ADMISSION` exceptions answer `{ errors: [{ code, message }] }` with
   `Cache-Control: no-store`. The entry carries `decision` for `E_ADMISSION_REQUIRED` and
   `committed: true` for `E_ADMISSION_POST_COMMIT`. They no longer use the application's content
@@ -11,6 +20,7 @@
   exists. Catch the exception in your HTTP exception handler to render a page.
 - Export the exception classes behind the `E_ADMISSION*` names, such as `AdmissionRequiredException`,
   so that a library's generated declarations can name them.
+- Require Account Kit 0.19.0 exactly. Upgrade both packages together.
 
 ## 0.12.2 - 2026-12-31
 

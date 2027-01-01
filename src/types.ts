@@ -276,6 +276,13 @@ export interface AdmissionRecord {
   updatedAt: string
 }
 
+/** One account's stored admission record and the decision evaluated from it. */
+export interface AdmissionEvaluation {
+  /** Null when nothing was recorded for the account. */
+  record: AdmissionRecord | null
+  decision: AdmissionDecision
+}
+
 /** The dependencies the admission service is built from; the provider supplies them. */
 export interface AdmissionDependencies {
   kit: AccountKit
@@ -311,7 +318,7 @@ export interface AdmissionFake extends Disposable {
 /**
  * Partial Account Admission members replaced while a test fake is active. Other members read
  * `kit` and `decide` through the service, so a `decide` override also reaches `current`,
- * `require`, `isAdmitted` with a `trx`, and the actor checks of `approve`, `reject`, `revoke`,
+ * `require`, `withAdmitted`, `isAdmitted` with a `trx`, and the actor checks of `approve`, `reject`, `revoke`,
  * `list` and invitation approval; a `kit` override reaches every member that loads an account.
  * Configuration and the database are not members. A getter on this object is read once, when
  * the fake is installed.
