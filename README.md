@@ -5,7 +5,7 @@
 [![Node.js 24.11.1+](https://img.shields.io/badge/node-%3E%3D24.11.1-339933)](package.json)
 [![AdonisJS 7](https://img.shields.io/badge/AdonisJS-7-5a45ff)](https://adonisjs.com)
 
-> Pre-release (`0.12.2`). Installed from GitHub releases; not published to npm.
+> Pre-release (`0.13.0`). Installed from GitHub releases; not published to npm.
 
 Access gating for AdonisJS 7 applications built on
 [Account Kit](https://github.com/Kevinjohn/oss-adonisjs-account-kit). Gate signed-in accounts before
@@ -41,12 +41,12 @@ using Account Kit.
 
 ## Install
 
-Requires Node.js 24.11.1+, AdonisJS 7 (`@adonisjs/core ^7.0.0`), Lucid 22 and Account Kit `0.18.3`
-([0.12.2 release notes](https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/tag/v0.12.2)):
+Requires Node.js 24.11.1+, AdonisJS 7 (`@adonisjs/core ^7.0.0`), Lucid 22 and Account Kit `0.19.0`
+([0.13.0 release notes](https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/tag/v0.13.0)):
 
 ```sh
-pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.18.3/kevinjohn-adonisjs-account-kit-0.18.3.tgz
-pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.12.2/kevinjohn-adonisjs-account-admission-0.12.2.tgz
+pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.19.0/kevinjohn-adonisjs-account-kit-0.19.0.tgz
+pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.13.0/kevinjohn-adonisjs-account-admission-0.13.0.tgz
 node ace configure @kevinjohn/adonisjs-account-admission
 node ace migration:run
 ```
@@ -135,7 +135,9 @@ export default defineConfig({
   `E_ADMISSION_BOOTSTRAP_APPROVAL_CHANGED` (409, bootstrap approval replaced or cancelled), all
   three `instanceof E_ADMISSION_CONFLICT`, `E_ADMISSION_POST_COMMIT` (500, change already
   committed), `E_ADMISSION_INVALID_SESSION` and `E_ADMISSION_UNVERIFIED_EMAIL` (Account Kit's
-  session and email errors, same code and status). Inspect state before retrying and see the
+  session and email errors, same code and status). Uncaught, each
+  `E_ADMISSION` exception answers `{ errors: [{ code, message }] }` with `Cache-Control: no-store`, and
+  the two Account Kit errors answer through Account Kit. Inspect state before retrying and see the
   [tagged follow-up cause](docs/reference/admission.md#handle-failures).
 - **Testing**: `using fake = await fakeAdmission(app, { isAdmitted: async () => false })` from
   `@kevinjohn/adonisjs-account-admission/testing`. Scoped overrides also apply to calls from
@@ -145,7 +147,7 @@ export default defineConfig({
 
 | Package                                                                                                | Role                                                                              |
 | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
-| [Account Kit](https://github.com/Kevinjohn/oss-adonisjs-account-kit)                                   | Core account lifecycle (required peer `0.18.3`)                                   |
+| [Account Kit](https://github.com/Kevinjohn/oss-adonisjs-account-kit)                                   | Core account lifecycle (required peer `0.19.0`)                                   |
 | **Account Admission**                                                                                  | Domain allowlists, invitation evidence and approval queues (this package)         |
 | [Access Control](https://github.com/Kevinjohn/oss-adonisjs-access-control)                             | Team memberships, ranked roles and Bouncer abilities                              |
 | [Confirm Action with Password](https://github.com/Kevinjohn/oss-adonisjs-confirm-action-with-password) | Step-up password confirmation for sensitive operations                            |
@@ -166,7 +168,7 @@ export default defineConfig({
 
 ## Supported AdonisJS versions
 
-Use AdonisJS 7 (`@adonisjs/core ^7.0.0`), Node.js 24.11.1 or later, Lucid 22 and Account Kit `0.18.3`
+Use AdonisJS 7 (`@adonisjs/core ^7.0.0`), Node.js 24.11.1 or later, Lucid 22 and Account Kit `0.19.0`
 exactly.
 
 Supported databases (tested in CI):

@@ -54,8 +54,15 @@ for a queue listing example and configured service imports.
 
 ## Handle failures
 
-Match package exceptions using `errors` from the root or named imports from `/errors`. The host
-owns HTTP response rendering and what admission information it exposes to each caller.
+Match package exceptions using `errors` from the root or named imports from `/errors`.
+
+Each `E_ADMISSION` exception answers with its status, `Cache-Control: no-store` and
+`{ errors: [{ code, message }] }`. The entry also carries `decision` for `E_ADMISSION_REQUIRED` and
+`committed: true` for `E_ADMISSION_POST_COMMIT`; its `cause` is never sent. When `ctx.i18n` exists, the
+message is translated under `errors.<code>`. `E_ADMISSION_INVALID_SESSION` and
+`E_ADMISSION_UNVERIFIED_EMAIL` answer through Account Kit. The two `_DISABLED` exceptions are setup
+faults and go to your HTTP exception handler. Catch any of these there to render a page or to
+withhold the decision.
 
 | Exception                                 | Status | Meaning and recovery                                                                                                                                     |
 | ----------------------------------------- | -----: | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
