@@ -1,4 +1,5 @@
 import { Exception, InvalidArgumentsException } from '@adonisjs/core/exceptions'
+import type { HttpContext } from '@adonisjs/core/http'
 import {
   E_ACCOUNT_KIT_INVALID_SESSION,
   E_ACCOUNT_KIT_UNVERIFIED_EMAIL,
@@ -11,12 +12,37 @@ import type {
 
 export type { AdmissionPostCommitCause } from './types.ts'
 
+/** The slice of `@adonisjs/i18n`'s translator the error handler uses. */
+interface Translator {
+  t(key: string, data: Record<string, unknown>, fallback: string): string
+}
+
 class AdmissionException extends Exception {
   static code = 'E_ADMISSION'
   static status = 500
 
   constructor(message?: string, options?: { cause?: unknown }) {
     super(message, options)
+  }
+
+  /**
+   * Sends the exception's status, `Cache-Control: no-store` and `{ errors: [{ code, message }] }`.
+   * The message is `ctx.i18n.t('errors.<code>', {}, <English>)` when `ctx.i18n` exists.
+   * `E_ADMISSION_REQUIRED` adds `decision` to the entry and `E_ADMISSION_POST_COMMIT` adds
+   * `committed: true`.
+   */
+  async handle(error: this, ctx: HttpContext): Promise<void> {
+    const i18n = (ctx as { i18n?: Translator }).i18n
+    const message = i18n ? i18n.t(`errors.${error.code}`, {}, error.message) : error.message
+    ctx.response
+      .status(error.status)
+      .header('Cache-Control', 'no-store')
+      .json({ errors: [{ code: error.code, message, ...error.responseDetails() }] })
+  }
+
+  /** @internal */
+  protected responseDetails(): Record<string, unknown> {
+    return {}
   }
 }
 
@@ -27,6 +53,11 @@ class AdmissionRequiredException extends AdmissionException {
 
   constructor(readonly decision: AdmissionDecision) {
     super()
+  }
+
+  /** @internal */
+  protected override responseDetails() {
+    return { decision: this.decision }
   }
 }
 
@@ -137,6 +168,11 @@ class AdmissionPostCommitException extends AdmissionException {
 
   constructor(cause: AdmissionPostCommitCause) {
     super(undefined, { cause })
+  }
+
+  /** @internal */
+  protected override responseDetails() {
+    return { committed: this.committed }
   }
 }
 

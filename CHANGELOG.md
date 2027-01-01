@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Changed
+
+- **Breaking:** `E_ADMISSION` exceptions answer `{ errors: [{ code, message }] }` with
+  `Cache-Control: no-store`. The entry carries `decision` for `E_ADMISSION_REQUIRED` and
+  `committed: true` for `E_ADMISSION_POST_COMMIT`. They no longer use the application's content
+  negotiation and status pages. The message is translated under `errors.<code>` when `ctx.i18n`
+  exists. Catch the exception in your HTTP exception handler to render a page.
+
 ## 0.12.2 - 2026-12-31
 
 - Require Account Kit 0.18.3 exactly. Upgrade both packages together.

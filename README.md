@@ -133,7 +133,8 @@ export default defineConfig({
   `E_ADMISSION_BOOTSTRAP_APPROVAL_CHANGED` (409, bootstrap approval replaced or cancelled), all
   three `instanceof E_ADMISSION_CONFLICT`, `E_ADMISSION_POST_COMMIT` (500, change already
   committed), `E_ADMISSION_INVALID_SESSION` and `E_ADMISSION_UNVERIFIED_EMAIL` (Account Kit's
-  session and email errors, same code and status). Inspect state before retrying and see the
+  session and email errors, same code and status). Uncaught, they answer
+  `{ errors: [{ code, message }] }` with `Cache-Control: no-store`. Inspect state before retrying and see the
   [tagged follow-up cause](docs/reference/admission.md#handle-failures).
 - **Testing**: `using fake = await fakeAdmission(app, { isAdmitted: async () => false })` from
   `@kevinjohn/adonisjs-account-admission/testing`. Scoped overrides also apply to calls from
