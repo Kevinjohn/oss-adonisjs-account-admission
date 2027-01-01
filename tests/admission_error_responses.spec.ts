@@ -13,7 +13,7 @@ test.group('Admission error responses', () => {
   test('{code} answers {status} with no-store and the errors body')
     .with([
       {
-        error: new errors.E_ADMISSION_REQUIRED(decision),
+        error: new errors.E_ADMISSION_REQUIRED(structuredClone(decision)),
         code: 'E_ADMISSION_REQUIRED',
         status: 403,
         message: 'Admission is required',
@@ -39,8 +39,10 @@ test.group('Admission error responses', () => {
       },
       {
         error: new errors.E_ADMISSION_POST_COMMIT({
-          kind: 'transaction',
+          kind: 'transaction_and_observer',
           transaction: new Error('private detail'),
+          observer: new Error('private detail'),
+          notification: { type: 'admission.requested', userId: 1, operationId: 'private' },
         }),
         code: 'E_ADMISSION_POST_COMMIT',
         status: 500,
@@ -50,27 +52,22 @@ test.group('Admission error responses', () => {
     ])
     .run(async ({ assert }, { error, code, status, message, details }) => {
       const ctx = new HttpContextFactory().create()
+      ctx.response.type('html')
       await new ExceptionHandler().handle(error, ctx)
       assert.equal(ctx.response.getStatus(), status)
       assert.equal(ctx.response.getHeader('cache-control'), 'no-store')
+      assert.equal(ctx.response.getHeader('content-type'), 'application/json; charset=utf-8')
       assert.deepEqual(ctx.response.getBody(), { errors: [{ code, message, ...details }] })
-    })
 
-  test('translates through ctx.i18n with the English fallback', async ({ assert }) => {
-    const seen: unknown[] = []
-    const ctx = Object.assign(new HttpContextFactory().create(), {
-      i18n: {
-        t(...args: unknown[]) {
-          seen.push(args)
-          return 'Accès refusé.'
+      const translated = Object.assign(new HttpContextFactory().create(), {
+        i18n: {
+          t: (key: string, data: object, fallback: string) =>
+            [key, JSON.stringify(data), fallback].join('|'),
         },
-      },
+      })
+      await new ExceptionHandler().handle(error, translated)
+      assert.deepEqual(translated.response.getBody(), {
+        errors: [{ code, message: `errors.${code}|{}|${message}`, ...details }],
+      })
     })
-    const error = new errors.E_ADMISSION_FORBIDDEN()
-    await error.handle(error, ctx)
-    assert.deepEqual(seen, [['errors.E_ADMISSION_FORBIDDEN', {}, 'Access denied']])
-    assert.deepEqual(ctx.response.getBody(), {
-      errors: [{ code: 'E_ADMISSION_FORBIDDEN', message: 'Accès refusé.' }],
-    })
-  })
 })
